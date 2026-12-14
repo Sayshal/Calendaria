@@ -12,9 +12,6 @@
     "format:check": "prettier --check .",
     "stylelint": "stylelint \"**/*.css\"",
     "stylelint:fix": "stylelint \"**/*.css\" --fix",
-    "test": "vitest run --config vitest.config.mjs",
-    "test:watch": "vitest --config vitest.config.mjs",
-    "test:coverage": "vitest run --coverage --config vitest.config.mjs",
     "validate": "npm run lint && npm run format:check && npm run stylelint",
     "build": "rollup -c rollup.config.mjs",
     "build:watch": "rollup -c rollup.config.mjs --watch",
@@ -35,7 +32,6 @@
   "devDependencies": {
     "@eslint/js": "^9.13.0",
     "@rollup/plugin-terser": "^1.0.0",
-    "@vitest/coverage-v8": "^5.0.3",
     "eslint": "^9.27.0",
     "eslint-plugin-jsdoc": "^50.8.0",
     "globals": "^15.15.0",
@@ -45,7 +41,6 @@
     "rollup-plugin-copy": "^3.5.0",
     "rollup-plugin-postcss": "^4.0.2",
     "stylelint": "^16.19.1",
-    "stylelint-config-standard": "^37.0.0",
-    "vitest": "^5.0.3"
+    "stylelint-config-standard": "^37.0.0"
   }
 }

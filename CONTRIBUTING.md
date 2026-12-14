@@ -24,9 +24,6 @@ The setup script creates a symlink to your local Foundry VTT folder for IDE path
 | `npm run format:check`  | Check formatting                    |
 | `npm run stylelint`     | Lint CSS                            |
 | `npm run stylelint:fix` | Lint CSS with auto-fix              |
-| `npm test`              | Run tests                           |
-| `npm run test:watch`    | Run tests in watch mode             |
-| `npm run test:coverage` | Run tests with coverage             |
 | `npm run validate`      | Run lint + format check + stylelint |
 
 ## Code Style
@@ -37,12 +34,6 @@ The setup script creates a symlink to your local Foundry VTT folder for IDE path
 - **Templates** — Handlebars (`.hbs`). Excluded from Prettier.
 - **JSDoc** — Required on all functions. Follow existing patterns.
 - **Localization** — Strings live in [3DS-ATLAS](https://github.com/Sayshal/3ds-atlas), not this repo. Add or update keys in its `lang/en.json`.
-
-## Tests
-
-Tests live in `dev/tests/` using [Vitest](https://vitest.dev/). Mocks are in `dev/__mocks__/`.
-
-Write tests for new utility functions and bug fixes.
 
 ## Pre-commit Hook
 
@@ -60,7 +51,7 @@ All pull requests **must** reference an open issue. Open one first if none exist
 
 1. Fork the repository and create a branch from `main`.
 2. Make your changes in focused, logical commits.
-3. Run `npm test` — all tests must pass.
+3. Run `npm run validate`, which must pass.
 4. Open a pull request against `main` and reference the issue (e.g. `Closes #123`).
 
 ## Reporting Issues

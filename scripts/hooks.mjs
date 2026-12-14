@@ -1,4 +1,3 @@
-import { registerBatches } from '../dev/quench/index.mjs';
 import { BigCal, CalendarNoteSheet, Chronicle, HUD, MiniCal, Stopwatch, SunDial, TimeKeeper } from './applications/_module.mjs';
 import { CalendarManager } from './calendar/_module.mjs';
 import { HOOKS, MODULE, SCENE_FLAGS, SETTINGS } from './constants.mjs';
@@ -87,7 +86,6 @@ export function registerHooks() {
   Hooks.on('preDeleteFolder', NoteManager.onPreDeleteFolder.bind(NoteManager));
   Hooks.on('preDeleteJournalEntry', NoteManager.onPreDeleteJournalEntry.bind(NoteManager));
   Hooks.on('preUpdateJournalEntryPage', NoteManager.onPreUpdateJournalEntryPage.bind(NoteManager));
-  Hooks.on('quenchReady', (quench) => registerBatches(quench));
   Hooks.on('renderChatMessageHTML', onRenderAnnouncementMessage);
   Hooks.on('renderChatMessageHTML', onRenderChatMessageHTML);
   Hooks.on('renderDocumentDirectory', onRenderDocumentDirectory);
