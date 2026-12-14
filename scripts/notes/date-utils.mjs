@@ -86,6 +86,21 @@ export function monthsBetween(startDate, endDate) {
 }
 
 /**
+ * Calculate full elapsed years between two dates.
+ * @param {object} startDate  Start date
+ * @param {object} endDate  End date
+ * @returns {number}  Completed years (can be negative)
+ */
+export function yearsBetween(startDate, endDate) {
+  const sign = compareDays(startDate, endDate) > 0 ? -1 : 1;
+  const [from, to] = sign > 0 ? [startDate, endDate] : [endDate, startDate];
+  let years = to.year - from.year;
+  const beforeAnniversary = to.month < from.month || (to.month === from.month && (to.dayOfMonth ?? 0) < (from.dayOfMonth ?? 0));
+  if (beforeAnniversary) years--;
+  return sign * years;
+}
+
+/**
  * Clamp a viewed date to the calendar's earliest navigable year.
  * @param {object} date  Viewed date in display years
  * @param {object} [cal]  Calendar to use (defaults to active calendar)

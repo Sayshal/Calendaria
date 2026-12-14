@@ -63,7 +63,8 @@ import {
   minutesBetween,
   monthsBetween,
   secondsBetween,
-  updatePreset
+  updatePreset,
+  yearsBetween
 } from './notes/_module.mjs';
 import { TimeClock, TimeTracker, refreshEnvironmentLighting } from './time/_module.mjs';
 import {
@@ -2118,6 +2119,16 @@ export const CalendariaAPI = {
    */
   monthsBetween(startDate, endDate) {
     return monthsBetween(toInternal(startDate), toInternal(endDate));
+  },
+
+  /**
+   * Calculate full elapsed years between two dates.
+   * @param {object} startDate - Start date {year, month, day}
+   * @param {object} endDate - End date {year, month, day}
+   * @returns {number} Completed years (can be negative)
+   */
+  yearsBetween(startDate, endDate) {
+    return yearsBetween(toInternal(startDate), toInternal(endDate));
   },
 
   /**

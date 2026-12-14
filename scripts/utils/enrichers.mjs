@@ -1,7 +1,7 @@
 import { BigCal, Chronicle, MiniCal } from '../applications/_module.mjs';
 import { CalendarManager, CalendarRegistry } from '../calendar/_module.mjs';
 import { COMPASS_DIRECTIONS, HOOKS, MODULE, NOTE_VISIBILITY, SETTINGS, WIND_SPEEDS } from '../constants.mjs';
-import { NoteManager, addDays, addMonths, addYears, compareDates, compareDays, daysBetween, getNextOccurrences, monthsBetween } from '../notes/_module.mjs';
+import { NoteManager, addDays, addMonths, addYears, compareDates, compareDays, daysBetween, getNextOccurrences, monthsBetween, yearsBetween } from '../notes/_module.mjs';
 import TimeClock, { getTimeIncrements } from '../time/time-clock.mjs';
 import {
   ECLIPSE_TYPES,
@@ -874,6 +874,16 @@ function enrichBetween(config, label) {
   const { calendar } = resolveCalendar(config);
   const dates = parseTwoDates(config.values);
   if (!dates) return createErrorElement('CALENDARIA.Enricher.Error.InvalidDate');
+  if (config.unit === 'years') {
+    const years = Math.abs(yearsBetween(toInternal(dates.date1), toInternal(dates.date2)));
+    const unit = years === 1 ? _loc('CALENDARIA.Common.UnitYear') : _loc('ATLAS.Common.Years');
+    const tooltip = _loc('CALENDARIA.Enricher.Tooltip.DaysBetween', {
+      value: `${years} ${unit}`,
+      from: formatDate(dates.date1, 'dateLong', calendar),
+      to: formatDate(dates.date2, 'dateLong', calendar)
+    });
+    return createElement('between', label || `${years} ${unit}`, null, false, 'fa-ruler-horizontal', tooltip);
+  }
   const useMonths = config.unit === 'months';
   if (useMonths) {
     const months = Math.abs(monthsBetween(toInternal(dates.date1), toInternal(dates.date2)));
