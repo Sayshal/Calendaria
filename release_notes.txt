@@ -1,3 +1,7 @@
 ## New Features
 
-- Time buttons in the HUD, Mini Cal and Time Keeper now show a pressed state while clicked
+- Added `unit=years` to the `[[cal.between ...]]` enricher to show full elapsed years between two dates, and a `yearsBetween` method to the API
+
+## Changes
+
+- Removed the in-game Quench test batches
