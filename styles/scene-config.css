@@ -15,6 +15,11 @@
   padding-right: 0.5rem;
 }
 
+.calendaria-scene-config .automation-buttons {
+  display: flex;
+  gap: 0.5rem;
+}
+
 .calendaria-scene-config fieldset > legend {
   padding: 0 0.4rem;
   font-weight: 600;

@@ -1,6 +1,17 @@
 import { MODULE, SCENE_FLAGS, SETTINGS, TEMPLATES } from '../../constants.mjs';
 import { WeatherManager } from '../../weather/_module.mjs';
 
+/** @type {Object<string, {disabled: string|boolean, global: string|boolean}>} Form values each bulk button applies, keyed by scene flag */
+const AUTOMATION_VALUES = {
+  [SCENE_FLAGS.AMBIENCE_SYNC]: { disabled: 'disabled', global: 'default' },
+  [SCENE_FLAGS.COLOR_SHIFT_SYNC]: { disabled: 'disabled', global: 'default' },
+  [SCENE_FLAGS.DARKNESS_MOON_SYNC]: { disabled: 'disabled', global: 'default' },
+  [SCENE_FLAGS.DARKNESS_SYNC]: { disabled: 'disabled', global: 'default' },
+  [SCENE_FLAGS.DARKNESS_WEATHER_SYNC]: { disabled: 'disabled', global: 'default' },
+  [SCENE_FLAGS.WEATHER_FX_OVERRIDE]: { disabled: 'off', global: 'inherit' },
+  [SCENE_FLAGS.WEATHER_SOUND_DISABLED]: { disabled: true, global: false }
+};
+
 /**
  * Scene configuration sheet with an additional Calendaria tab for module-specific scene flags.
  */
@@ -81,6 +92,14 @@ export class CalendariaSceneConfig extends foundry.applications.sheets.SceneConf
     Base.prototype._attachPartListeners = function (partId, htmlElement, options) {
       origAttach.call(this, partId, htmlElement, options);
       if (partId !== 'calendaria') return;
+      for (const button of htmlElement.querySelectorAll('[data-set-automation]')) {
+        button.addEventListener('click', () => {
+          for (const [flag, values] of Object.entries(AUTOMATION_VALUES)) {
+            const input = htmlElement.querySelector(`[name="flags.${MODULE.ID}.${flag}"]`);
+            input[input.type === 'checkbox' ? 'checked' : 'value'] = values[button.dataset.setAutomation];
+          }
+        });
+      }
       const rangeInput = htmlElement.querySelector(`[name="flags.${MODULE.ID}.${SCENE_FLAGS.BRIGHTNESS_MULTIPLIER}"]`);
       if (rangeInput) {
         rangeInput.addEventListener('input', (e) => {

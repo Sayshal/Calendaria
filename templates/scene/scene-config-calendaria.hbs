@@ -1,5 +1,15 @@
 <div class="tab calendaria-scene-config{{#if tab.active}} active{{/if}}" data-group="{{tab.group}}"
   data-tab="{{tab.id}}">
+  <div class="automation-buttons">
+    <button type="button" data-set-automation="disabled">
+      <i class="fa-solid fa-power-off" inert></i>
+      {{localize "CALENDARIA.Scene.DisableAutomation"}}
+    </button>
+    <button type="button" data-set-automation="global">
+      <i class="fa-solid fa-globe" inert></i>
+      {{localize "ATLAS.Common.UseGlobal"}}
+    </button>
+  </div>
   <fieldset>
     <legend>{{localize "CALENDARIA.Scene.Section.Lighting"}}</legend>
     <div class="form-group slim">
@@ -94,6 +104,9 @@
       <select name="flags.{{moduleId}}.climateZoneOverride" {{#unless climateZones.length}}disabled{{/unless}}>
         <option value="" {{#unless climateZoneOverride}}selected{{/unless}}>
           {{localize "CALENDARIA.Scene.ClimateZoneOverride.Choices.Default"}}
+        </option>
+        <option value="none" {{#if (eq climateZoneOverride "none")}}selected{{/if}}>
+          {{localize "CALENDARIA.Weather.Picker.NoZone"}}
         </option>
         {{#each climateZones}}
           <option value="{{this.id}}" {{#if (eq this.id ../climateZoneOverride)}}selected{{/if}}>
