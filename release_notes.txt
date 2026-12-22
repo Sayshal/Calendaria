@@ -1,7 +1,10 @@
 ## New Features
 
-- Added `unit=years` to the `[[cal.between ...]]` enricher to show full elapsed years between two dates, and a `yearsBetween` method to the API
+- Added a Disable All Automation button to the Calendaria tab of Scene Config that sets the darkness, weather darkness, moon illumination, weather ambience, time of day ambience and Weather FX controls to off and checks Disable Weather Sound, applied when the scene is saved
+- Added a Use Global Setting button to the Calendaria tab of Scene Config that resets those same controls to the global setting and unchecks Disable Weather Sound, applied when the scene is saved
 
-## Changes
+## Bug Fixes
 
-- Removed the in-game Quench test batches
+- Saving Scene Config no longer clears a scene's No Zone climate setting, and Climate Zone Override now offers a No Zone option
+- The Calendar HUD now restores above the macro bar's current position instead of a stale saved position
+- The Calendar HUD, Mini Calendar, Time Keeper, Stopwatch and Sun Dial now stay attached when docked above the macro bar while it slides aside for chat notifications
