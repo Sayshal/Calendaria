@@ -20,8 +20,10 @@ import {
   restorePinnedState,
   unpinFromZone,
   unregisterFromZoneUpdates,
+  unwatchHotbarShift,
   usesDomParenting,
-  warnShowToAll
+  warnShowToAll,
+  watchHotbarShift
 } from '../../utils/_module.mjs';
 import { CinematicOverlay, SettingsPanel } from '../_module.mjs';
 
@@ -121,6 +123,7 @@ export class TimeKeeper extends HandlebarsApplicationMixin(ApplicationV2) {
       this.#restorePosition();
       this.#resizeHandler = foundry.utils.debounce(() => requestAnimationFrame(() => this.#onViewportResize()), 200);
       window.addEventListener('resize', this.#resizeHandler);
+      watchHotbarShift(this, () => this.#onViewportResize());
     }
     this.#enableDragging();
     const incrementSelect = this.element.querySelector('[data-action="increment"]');
@@ -296,6 +299,7 @@ export class TimeKeeper extends HandlebarsApplicationMixin(ApplicationV2) {
   _onClose(options) {
     if (this.#resizeHandler) {
       window.removeEventListener('resize', this.#resizeHandler);
+      unwatchHotbarShift(this);
       this.#resizeHandler = null;
     }
     const pos = this.position;

@@ -304,15 +304,6 @@ function isZoneValid(zoneId) {
 }
 
 /**
- * Check if a zone uses bottom anchoring.
- * @param {string} zoneId - The zone ID to check
- * @returns {boolean} Whether the zone uses bottom anchoring
- */
-export function isBottomAnchored(zoneId) {
-  return zoneId === 'above-hotbar';
-}
-
-/**
  * Get position for restoring a pinned zone (fixed-position zones only).
  * @param {string|null} zoneId - Zone ID to restore
  * @param {number} hudWidth - HUD width
@@ -351,6 +342,48 @@ function getZonePosition(zoneId, hudWidth, hudHeight) {
   const left = zone.center.x - hudWidth / 2;
   const top = zone.anchor === 'bottom' ? zone.center.y - hudHeight : zone.center.y - hudHeight / 2;
   return { left, top };
+}
+
+/** @type {Map<object, Function>} Hotbar transition listeners keyed by the app that registered them. */
+const hotbarListeners = new Map();
+
+/**
+ * Keep an app repositioning every frame while core slides the hotbar aside for chat notifications.
+ * @param {object} app - The application instance
+ * @param {Function} reposition - Undebounced repositioning callback
+ */
+export function watchHotbarShift(app, reposition) {
+  const hotbar = document.getElementById('hotbar');
+  if (!hotbar || hotbarListeners.has(app)) return;
+  let frame = null;
+  const follow = () => {
+    reposition();
+    frame = requestAnimationFrame(follow);
+  };
+  const listener = (event) => {
+    if (event.target !== hotbar || event.propertyName !== 'transform') return;
+    if (event.type === 'transitionrun') {
+      if (!frame) follow();
+      return;
+    }
+    cancelAnimationFrame(frame);
+    frame = null;
+    reposition();
+  };
+  for (const type of ['transitionrun', 'transitionend', 'transitioncancel']) hotbar.addEventListener(type, listener);
+  hotbarListeners.set(app, () => {
+    cancelAnimationFrame(frame);
+    for (const type of ['transitionrun', 'transitionend', 'transitioncancel']) hotbar.removeEventListener(type, listener);
+  });
+}
+
+/**
+ * Stop following hotbar shifts for an app registered with {@link watchHotbarShift}.
+ * @param {object} app - The application instance
+ */
+export function unwatchHotbarShift(app) {
+  hotbarListeners.get(app)?.();
+  hotbarListeners.delete(app);
 }
 
 /**

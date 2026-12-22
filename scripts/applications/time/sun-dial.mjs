@@ -24,8 +24,10 @@ import {
   restorePinnedState,
   unpinFromZone,
   unregisterFromZoneUpdates,
+  unwatchHotbarShift,
   usesDomParenting,
-  warnShowToAll
+  warnShowToAll,
+  watchHotbarShift
 } from '../../utils/_module.mjs';
 import { WeatherManager, getPreset } from '../../weather/_module.mjs';
 import { HudSceneRenderer, SettingsPanel } from '../_module.mjs';
@@ -201,6 +203,7 @@ export class SunDial extends HandlebarsApplicationMixin(ApplicationV2) {
       this.#restorePosition();
       this.#resizeHandler = foundry.utils.debounce(() => requestAnimationFrame(() => this.#onViewportResize()), 200);
       window.addEventListener('resize', this.#resizeHandler);
+      watchHotbarShift(this, () => this.#onViewportResize());
     }
     this.#enableDragging();
     this.#enableResizing();
@@ -260,6 +263,7 @@ export class SunDial extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#boundClickOutside = null;
     if (this.#resizeHandler) {
       window.removeEventListener('resize', this.#resizeHandler);
+      unwatchHotbarShift(this);
       this.#resizeHandler = null;
     }
     unregisterFromZoneUpdates(this);

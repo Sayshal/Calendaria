@@ -31,7 +31,6 @@ import {
   getSkyColorsRgb,
   hasMoonIconMarkers,
   hideSnapIndicator,
-  isBottomAnchored,
   isCombatBlocked,
   isMoonVisible,
   previewSnippet,
@@ -48,9 +47,10 @@ import {
   stripSecrets,
   unpinFromZone,
   unregisterFromZoneUpdates,
-  updateAllZonePositions,
+  unwatchHotbarShift,
   usesDomParenting,
-  warnShowToAll
+  warnShowToAll,
+  watchHotbarShift
 } from '../../utils/_module.mjs';
 import { WeatherManager, getPreset } from '../../weather/_module.mjs';
 import { BigCal, Chronicle, CinematicOverlay, HudSceneRenderer, MiniCal, NoteViewer, SetDateDialog, SettingsPanel, SunDial, WeatherPickerApp } from '../_module.mjs';
@@ -447,6 +447,7 @@ export class HUD extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#inEncounter = !!game.combat;
     this.#resizeHandler = foundry.utils.debounce(() => requestAnimationFrame(() => this.#onViewportResize()), 200);
     window.addEventListener('resize', this.#resizeHandler);
+    watchHotbarShift(this, () => this.#onViewportResize());
     this.#fullscreenHandler = foundry.utils.debounce(() => this.#onViewportResize(), 50);
     document.addEventListener('fullscreenchange', this.#fullscreenHandler);
   }
@@ -493,6 +494,7 @@ export class HUD extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     if (this.#resizeHandler) {
       window.removeEventListener('resize', this.#resizeHandler);
+      unwatchHotbarShift(this);
       this.#resizeHandler = null;
     }
     if (this.#fullscreenHandler) {
@@ -749,11 +751,7 @@ export class HUD extends HandlebarsApplicationMixin(ApplicationV2) {
         const barHeight = barEl ? barEl.getBoundingClientRect().bottom - rect.top : rect.height;
         const zonePos = getRestorePosition(this.#snappedZoneId, rect.width, barHeight);
         if (zonePos) {
-          let newTop = zonePos.top;
-          if (isBottomAnchored(this.#snappedZoneId) && typeof savedPos.anchorY === 'number') {
-            newTop = savedPos.anchorY - barHeight;
-          }
-          this.setPosition({ left: zonePos.left, top: newTop });
+          this.setPosition({ left: zonePos.left, top: zonePos.top });
           registerForZoneUpdates(this, this.#snappedZoneId);
           return;
         }
@@ -778,10 +776,6 @@ export class HUD extends HandlebarsApplicationMixin(ApplicationV2) {
       if (this.#snappedZoneId) {
         registerForZoneUpdates(this, this.#snappedZoneId);
         const posData = { left: this.position.left, top: this.position.top, zoneId: this.#snappedZoneId };
-        if (isBottomAnchored(this.#snappedZoneId)) {
-          const barEl = this.element.querySelector('.bar');
-          if (barEl) posData.anchorY = barEl.getBoundingClientRect().bottom;
-        }
         game.settings.set(MODULE.ID, SETTINGS.CALENDAR_HUD_POSITION, posData);
       }
     }
@@ -813,18 +807,8 @@ export class HUD extends HandlebarsApplicationMixin(ApplicationV2) {
       const barHeight = barEl ? barEl.getBoundingClientRect().bottom - rect.top : rect.height;
       const zonePos = getRestorePosition(this.#snappedZoneId, rect.width, barHeight);
       if (zonePos) {
-        let newLeft = zonePos.left;
-        let newTop = zonePos.top;
-        let anchorY = null;
-        if (isBottomAnchored(this.#snappedZoneId)) {
-          const savedPos = game.settings.get(MODULE.ID, SETTINGS.CALENDAR_HUD_POSITION);
-          anchorY = savedPos?.anchorY;
-          if (typeof anchorY === 'number') newTop = anchorY - barHeight;
-        }
-        this.setPosition({ left: newLeft, top: newTop });
-        const posData = { left: newLeft, top: newTop, zoneId: this.#snappedZoneId };
-        if (anchorY) posData.anchorY = anchorY;
-        game.settings.set(MODULE.ID, SETTINGS.CALENDAR_HUD_POSITION, posData);
+        this.setPosition({ left: zonePos.left, top: zonePos.top });
+        game.settings.set(MODULE.ID, SETTINGS.CALENDAR_HUD_POSITION, { left: zonePos.left, top: zonePos.top, zoneId: this.#snappedZoneId });
       }
     } else {
       const savedPos = game.settings.get(MODULE.ID, SETTINGS.CALENDAR_HUD_POSITION);
@@ -851,12 +835,7 @@ export class HUD extends HandlebarsApplicationMixin(ApplicationV2) {
         const barHeight = barEl ? barEl.getBoundingClientRect().bottom - rect.top : rect.height;
         const zonePos = getRestorePosition(this.#snappedZoneId, currentWidth, barHeight);
         if (zonePos) {
-          let newTop = zonePos.top;
-          if (isBottomAnchored(this.#snappedZoneId)) {
-            const savedPos = game.settings.get(MODULE.ID, SETTINGS.CALENDAR_HUD_POSITION);
-            if (typeof savedPos?.anchorY === 'number') newTop = savedPos.anchorY - barHeight;
-          }
-          this.setPosition({ left: zonePos.left, top: newTop });
+          this.setPosition({ left: zonePos.left, top: zonePos.top });
         }
       } else {
         const savedPos = game.settings.get(MODULE.ID, SETTINGS.CALENDAR_HUD_POSITION);
@@ -894,20 +873,7 @@ export class HUD extends HandlebarsApplicationMixin(ApplicationV2) {
     const barHeight = barEl ? barEl.getBoundingClientRect().bottom - rect.top : rect.height;
     if (this.#snappedZoneId) {
       const zonePos = getRestorePosition(this.#snappedZoneId, rect.width, barHeight);
-      if (zonePos) {
-        let newTop = zonePos.top;
-        if (isBottomAnchored(this.#snappedZoneId)) {
-          const savedPos = game.settings.get(MODULE.ID, SETTINGS.CALENDAR_HUD_POSITION);
-          if (typeof savedPos?.anchorY === 'number') {
-            const hotbar = document.getElementById('hotbar');
-            if (hotbar) {
-              const hotbarRect = hotbar.getBoundingClientRect();
-              newTop = hotbarRect.top - barHeight;
-            }
-          }
-        }
-        this.setPosition({ left: zonePos.left, top: newTop });
-      }
+      if (zonePos) this.setPosition({ left: zonePos.left, top: zonePos.top });
     } else {
       const savedPos = game.settings.get(MODULE.ID, SETTINGS.CALENDAR_HUD_POSITION);
       if (savedPos && typeof savedPos.centerX === 'number' && typeof savedPos.centerY === 'number') {
@@ -918,7 +884,6 @@ export class HUD extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     this.#clampToViewport();
     this.#updateDomeVisibility();
-    updateAllZonePositions();
   }
 
   /**
@@ -993,9 +958,6 @@ export class HUD extends HandlebarsApplicationMixin(ApplicationV2) {
       if (!this.#snappedZoneId) {
         posData.centerX = this.position.left + rect.width / 2;
         posData.centerY = this.position.top + rect.height / 2;
-      } else if (isBottomAnchored(this.#snappedZoneId)) {
-        const barEl = this.element.querySelector('.bar');
-        if (barEl) posData.anchorY = barEl.getBoundingClientRect().bottom;
       }
       if (!this.forcedZone) await game.settings.set(MODULE.ID, SETTINGS.CALENDAR_HUD_POSITION, posData);
     };

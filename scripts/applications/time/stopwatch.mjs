@@ -18,8 +18,10 @@ import {
   restorePinnedState,
   unpinFromZone,
   unregisterFromZoneUpdates,
+  unwatchHotbarShift,
   usesDomParenting,
-  warnShowToAll
+  warnShowToAll,
+  watchHotbarShift
 } from '../../utils/_module.mjs';
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -137,6 +139,7 @@ export class Stopwatch extends HandlebarsApplicationMixin(ApplicationV2) {
       this.#restorePosition();
       this.#resizeHandler = foundry.utils.debounce(() => requestAnimationFrame(() => this.#onViewportResize()), 200);
       window.addEventListener('resize', this.#resizeHandler);
+      watchHotbarShift(this, () => this.#onViewportResize());
     }
     this.#initPixi();
     this.#enableDragging();
@@ -161,6 +164,7 @@ export class Stopwatch extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#unregisterTimeHook();
     if (this.#resizeHandler) {
       window.removeEventListener('resize', this.#resizeHandler);
+      unwatchHotbarShift(this);
       this.#resizeHandler = null;
     }
     unregisterFromZoneUpdates(this);

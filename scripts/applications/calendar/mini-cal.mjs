@@ -75,8 +75,10 @@ import {
   stripSecrets,
   unpinFromZone,
   unregisterFromZoneUpdates,
+  unwatchHotbarShift,
   usesDomParenting,
-  warnShowToAll
+  warnShowToAll,
+  watchHotbarShift
 } from '../../utils/_module.mjs';
 import { WeatherManager } from '../../weather/_module.mjs';
 import { BigCal, NoteViewer, SecondaryCalendar, SettingsPanel, WeatherPickerApp } from '../_module.mjs';
@@ -1063,6 +1065,7 @@ export class MiniCal extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#restoreStickyStates();
     this.#resizeHandler = foundry.utils.debounce(() => requestAnimationFrame(() => this.#onViewportResize()), 200);
     window.addEventListener('resize', this.#resizeHandler);
+    watchHotbarShift(this, () => this.#onViewportResize());
     const c = game.time.components;
     this.#lastDay = `${c.year}-${c.month}-${c.dayOfMonth}`;
     setupDayContextMenu(this.element, '.minical-day:not(.empty)', this.calendar, {
@@ -1127,6 +1130,7 @@ export class MiniCal extends HandlebarsApplicationMixin(ApplicationV2) {
   async _onClose(options) {
     if (this.#resizeHandler) {
       window.removeEventListener('resize', this.#resizeHandler);
+      unwatchHotbarShift(this);
       this.#resizeHandler = null;
     }
     if (this.#timeHookId) {
