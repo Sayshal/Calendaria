@@ -388,7 +388,17 @@ export class CalendarEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     const daysArr = Object.entries(this.#calendarData.days.values);
     context.monthOptions = monthsArr.map(([, month], idx) => ({ value: idx + 1, label: month.name }));
     context.monthOptionsZeroIndexed = monthsArr.map(([, month], idx) => ({ value: idx, label: month.name }));
-    const startingWeekdayOptions = daysArr.map(([, day], idx) => ({ value: idx, label: day.name }));
+    const cycleRowsArr = Object.entries(this.#calendarData.weeks?.cycle || {});
+    context.weekCycleWeekdays = daysArr.map(([, wd]) => wd.abbreviation || wd.name);
+    context.weekCycleRows = cycleRowsArr.map(([key, row], idx) => ({
+      key,
+      displayNum: idx + 1,
+      name: row.name || '',
+      cells: daysArr.map(([wdKey]) => ({ wdKey, checked: row.days?.[wdKey] !== false }))
+    }));
+    const liveCycleRows = context.weekCycleRows.filter((row) => row.cells.some((c) => c.checked));
+    context.hasActiveCycle = liveCycleRows.length > 1 || (liveCycleRows.length === 1 && liveCycleRows[0].cells.some((c) => !c.checked));
+    const startingWeekdayOptions = daysArr.map(([, day], idx) => ({ value: idx, label: day.name, inCycle: !context.hasActiveCycle || liveCycleRows.some((row) => row.cells[idx].checked) }));
     const monthCount = monthsArr.length;
     const monthTypeOptions = [
       { value: '', label: 'CALENDARIA.Common.Standard' },
@@ -403,7 +413,9 @@ export class CalendarEditor extends HandlebarsApplicationMixin(ApplicationV2) {
       hasStartingWeekday: month.startingWeekday != null,
       hasCustomWeekdays: month.weekdays ? Object.keys(month.weekdays).length > 0 : false,
       customWeekdays: month.weekdays ? Object.entries(month.weekdays).map(([wKey, wd]) => ({ ...wd, key: wKey })) : [],
-      startingWeekdayOptions: startingWeekdayOptions.map((opt) => ({ ...opt, selected: opt.value === month.startingWeekday })),
+      startingWeekdayOptions: startingWeekdayOptions
+        .filter((opt) => opt.inCycle || opt.value === month.startingWeekday)
+        .map((opt) => ({ ...opt, label: Object.values(month.weekdays ?? {})[opt.value]?.name || opt.label, selected: opt.value === month.startingWeekday })),
       typeOptions: monthTypeOptions.map((opt) => ({ ...opt, selected: (opt.value || null) === (month.type || null) }))
     }));
     const festivalStubs = this.#calendarId ? FestivalManager.getFestivalNotes(this.#calendarId) : [];
@@ -626,15 +638,6 @@ export class CalendarEditor extends HandlebarsApplicationMixin(ApplicationV2) {
       return acc;
     }, {});
     context.namedDaysWithNav = dayNamesArr.map(([key, day]) => ({ ...day, key, duplicateDayNumber: dayNumberCounts[day.dayNumber] > 1 }));
-    const cycleRowsArr = Object.entries(this.#calendarData.weeks?.cycle || {});
-    context.weekCycleWeekdays = daysArr.map(([, wd]) => wd.abbreviation || wd.name);
-    context.weekCycleRows = cycleRowsArr.map(([key, row], idx) => ({
-      key,
-      displayNum: idx + 1,
-      name: row.name || '',
-      cells: daysArr.map(([wdKey]) => ({ wdKey, checked: row.days?.[wdKey] !== false }))
-    }));
-    context.hasActiveCycle = context.weekCycleRows.length > 1 || (context.weekCycleRows.length === 1 && context.weekCycleRows[0].cells.some((c) => !c.checked));
     const daylight = this.#calendarData.daylight || {};
     const winterSolstice = this.#dayOfYearToMonthDay(daylight.winterSolstice ?? 0);
     const summerSolstice = this.#dayOfYearToMonthDay(daylight.summerSolstice ?? Math.floor(context.calculatedDaysPerYear / 2));
@@ -988,12 +991,14 @@ export class CalendarEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     const oldWeeksType = this.#calendarData.weeks?.type;
     const oldMoonModes = Object.fromEntries(Object.entries(this.#calendarData.moons).map(([k, m]) => [k, `${m.phaseMode}|${m.eclipseMode}`]));
     const oldLuxonTheme = this.#calendarData.metadata?.luxonSync?.theme ?? null;
+    const oldWeekCycle = this.#weekCycleSignature();
     this.#updateFromFormData(formData.object);
     this.#isDirty = true;
     const newSeasonType = this.#calendarData.seasons?.type;
     const newWeeksType = this.#calendarData.weeks?.type;
     if (oldSeasonType !== newSeasonType) this.render({ parts: ['seasons'] });
     if (oldWeeksType !== newWeeksType) this.render({ parts: ['weeks'] });
+    if (oldWeekCycle !== this.#weekCycleSignature()) this.render({ parts: ['months', 'weeks'] });
     if (oldLuxonTheme !== (this.#calendarData.metadata?.luxonSync?.theme ?? null)) this.render({ parts: ['years'] });
     const moonModesChanged = Object.entries(this.#calendarData.moons).some(([k, m]) => oldMoonModes[k] !== `${m.phaseMode}|${m.eclipseMode}`);
     if (moonModesChanged) this.render({ parts: ['moons'] });
@@ -1012,7 +1017,7 @@ export class CalendarEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#calendarData.metadata.luxonSync = luxonTheme ? { theme: luxonTheme } : null;
     this.#calendarData.years.yearZero = parseInt(data['years.yearZero']) || 0;
     if (data['years.firstWeekday'] !== undefined) this.#calendarData.years.firstWeekday = parseInt(data['years.firstWeekday']) || 0;
-    this.#calendarData.years.weekStartWeekdayId = data['years.weekStartWeekdayId'] || '';
+    if (data['years.weekStartWeekdayId'] !== undefined) this.#calendarData.years.weekStartWeekdayId = data['years.weekStartWeekdayId'] || '';
     this.#calendarData.years.resetWeekdays = data['years.resetWeekdays'] ?? false;
     this.#calendarData.years.allowNegativeYears = data['years.allowNegativeYears'] ?? true;
     const leapRule = data['leapYearConfig.rule'] || 'none';
@@ -1611,7 +1616,8 @@ export class CalendarEditor extends HandlebarsApplicationMixin(ApplicationV2) {
    */
   static async #onAddWeekday(_event, target) {
     const afterKey = target.dataset.key;
-    const totalDays = Object.keys(this.#calendarData.days.values ?? {}).length + 1;
+    const oldKeys = Object.keys(this.#calendarData.days.values ?? {});
+    const totalDays = oldKeys.length + 1;
     const newKey = foundry.utils.randomID();
     const newDay = {
       name: _loc('CALENDARIA.Editor.Default.DayName', { num: totalDays }),
@@ -1622,6 +1628,7 @@ export class CalendarEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     if (afterKey) this.#calendarData.days.values = this.#insertAfterKey(this.#calendarData.days.values, afterKey, newKey, newDay);
     else this.#calendarData.days.values[newKey] = newDay;
     this.#reindexObject(this.#calendarData.days.values);
+    this.#repairWeekdayReferences(oldKeys);
     this.#isDirty = true;
     this.render();
   }
@@ -1634,8 +1641,10 @@ export class CalendarEditor extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #onRemoveWeekday(_event, target) {
     const key = target.dataset.key;
     if (Object.keys(this.#calendarData.days.values).length > 1) {
+      const oldKeys = Object.keys(this.#calendarData.days.values);
       delete this.#calendarData.days.values[key];
       this.#reindexObject(this.#calendarData.days.values);
+      this.#repairWeekdayReferences(oldKeys);
       this.#isDirty = true;
       this.render();
     } else {
@@ -1655,6 +1664,7 @@ export class CalendarEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     if (idx > 0) {
       this.#calendarData.days.values = this.#swapObjectEntries(this.#calendarData.days.values, keys[idx - 1], key);
       this.#reindexObject(this.#calendarData.days.values);
+      this.#repairWeekdayReferences(keys);
       this.#isDirty = true;
       this.render();
     }
@@ -1672,9 +1682,37 @@ export class CalendarEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     if (idx < keys.length - 1) {
       this.#calendarData.days.values = this.#swapObjectEntries(this.#calendarData.days.values, key, keys[idx + 1]);
       this.#reindexObject(this.#calendarData.days.values);
+      this.#repairWeekdayReferences(keys);
       this.#isDirty = true;
       this.render();
     }
+  }
+
+  /**
+   * Remap weekday index references and prune week cycle keys after the weekday list changes.
+   * @param {string[]} oldKeys - Weekday keys before the change
+   * @private
+   */
+  #repairWeekdayReferences(oldKeys) {
+    const newKeys = Object.keys(this.#calendarData.days.values);
+    const remap = (idx) => newKeys.indexOf(oldKeys[idx]);
+    for (const month of Object.values(this.#calendarData.months.values ?? {})) {
+      if (month.startingWeekday == null) continue;
+      const next = remap(month.startingWeekday);
+      month.startingWeekday = next === -1 ? null : next;
+    }
+    this.#calendarData.years.firstWeekday = Math.max(0, remap(this.#calendarData.years.firstWeekday ?? 0));
+    for (const row of Object.values(this.#calendarData.weeks?.cycle ?? {})) for (const key of Object.keys(row.days ?? {})) if (!newKeys.includes(key)) delete row.days[key];
+  }
+
+  /**
+   * Checked-day pattern of the week cycle, ignoring row names and stored key shape.
+   * @returns {string} Signature that changes only when a row is added, removed or toggled
+   * @private
+   */
+  #weekCycleSignature() {
+    const weekdayKeys = Object.keys(this.#calendarData.days?.values ?? {});
+    return JSON.stringify(Object.values(this.#calendarData.weeks?.cycle ?? {}).map((row) => weekdayKeys.map((key) => row.days?.[key] !== false)));
   }
 
   /**
@@ -2593,6 +2631,11 @@ export class CalendarEditor extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #onSaveCalendar(_event, _target) {
     if (!this.#calendarData.name) {
       ui.notifications.error('CALENDARIA.Editor.Error.NameRequired', { localize: true });
+      return;
+    }
+    const months = Object.values(this.#calendarData.months.values ?? {});
+    if (months.length && months.every((month) => !(month.days > 0))) {
+      ui.notifications.error('CALENDARIA.Editor.Error.MinOneDay', { localize: true });
       return;
     }
     const setActive = await this.#showSaveDialog();

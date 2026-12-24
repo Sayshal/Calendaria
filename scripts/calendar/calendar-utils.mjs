@@ -178,9 +178,8 @@ export function findFestivalDay(calendar, time = game.time.worldTime) {
   if (!calendarId) return null;
   const components = typeof time === 'number' ? calendar.timeToComponents(time) : time;
   const yearZero = calendar.years?.yearZero ?? 0;
-  const displayYear = (components.year ?? 0) + (typeof time === 'number' ? yearZero : 0);
-  const stubs = NoteManager.getNotesForDate(displayYear, components.month, components.dayOfMonth ?? 0, calendarId);
-  const festivalStub = stubs.find((s) => s.flagData?.linkedFestival?.festivalKey);
+  const displayYear = (components.year ?? 0) + yearZero;
+  const [festivalStub] = NoteManager.getNotesForDate(displayYear, components.month, components.dayOfMonth ?? 0, calendarId, (stub) => stub.flagData?.linkedFestival?.festivalKey);
   if (!festivalStub) return null;
   const fd = festivalStub.flagData;
   const linked = fd.linkedFestival;

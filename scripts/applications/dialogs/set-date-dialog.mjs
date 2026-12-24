@@ -1,7 +1,7 @@
 import { CalendarManager } from '../../calendar/_module.mjs';
 import { MODULE, SETTINGS, SOCKET_TYPES, TEMPLATES } from '../../constants.mjs';
 import { EventScheduler, ReminderScheduler, TimeTracker } from '../../time/_module.mjs';
-import { CalendariaSocket, formatForLocation } from '../../utils/_module.mjs';
+import { CalendariaSocket, formatForLocation, getDatePickerDayCount } from '../../utils/_module.mjs';
 import { CinematicOverlay } from '../_module.mjs';
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -63,17 +63,9 @@ export class SetDateDialog extends HandlebarsApplicationMixin(ApplicationV2) {
     context.year = displayYear;
     context.isMonthless = isMonthless;
     context.months = isMonthless ? [] : (calendar?.monthsArray ?? []).map((m, i) => ({ index: i, name: _loc(m.name), selected: i === components.month }));
-    if (isMonthless) {
-      const daysInYear = calendar?.getDaysInYear?.(displayYear) ?? 365;
-      context.days = Array.from({ length: daysInYear }, (_, i) => i + 1);
-      context.currentDay = (components.dayOfMonth ?? 0) + 1;
-      context.dayLabel = _loc('CALENDARIA.Condition.Field.DayOfYear');
-    } else {
-      const daysInMonth = calendar?.getDaysInMonth?.(components.month, displayYear) ?? 30;
-      context.days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
-      context.currentDay = (components.dayOfMonth ?? 0) + 1;
-      context.dayLabel = _loc('ATLAS.Common.Day');
-    }
+    context.days = Array.from({ length: calendar ? getDatePickerDayCount(calendar, displayYear, components.month) : 30 }, (_, i) => i + 1);
+    context.currentDay = (components.dayOfMonth ?? 0) + 1;
+    context.dayLabel = _loc(isMonthless ? 'CALENDARIA.Condition.Field.DayOfYear' : 'ATLAS.Common.Day');
     context.hour = components.hour ?? 0;
     context.minute = components.minute ?? 0;
     context.maxHour = (calendar?.days?.hoursPerDay ?? 24) - 1;
@@ -145,17 +137,9 @@ export class SetDateDialog extends HandlebarsApplicationMixin(ApplicationV2) {
     const monthSelect = this.element.querySelector('select[name="month"]');
     const daySelect = this.element.querySelector('select[name="day"]');
     if (!yearInput || !daySelect) return;
-    const year = parseInt(yearInput.value);
     const currentDay = parseInt(daySelect.value);
-    const isMonthless = calendar.isMonthless ?? false;
-    let maxDays;
-    if (isMonthless) {
-      maxDays = calendar.getDaysInYear?.(year) ?? 365;
-    } else {
-      if (!monthSelect) return;
-      const month = parseInt(monthSelect.value);
-      maxDays = calendar.getDaysInMonth?.(month, year) ?? 30;
-    }
+    if (!calendar.isMonthless && !monthSelect) return;
+    const maxDays = getDatePickerDayCount(calendar, parseInt(yearInput.value), parseInt(monthSelect?.value ?? 0));
     daySelect.innerHTML = '';
     for (let i = 1; i <= maxDays; i++) {
       const option = document.createElement('option');

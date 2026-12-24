@@ -36,6 +36,7 @@ import {
   getLeadingDays,
   getVisibleMoons,
   getVisibleNotes,
+  getWeekRun,
   getWeekStartIndex,
   hasFogRevealedMonthInDirection,
   hasMoonIconMarkers,
@@ -55,6 +56,7 @@ import {
   setVisibleMoons,
   setupDayContextMenu,
   showMoonPicker,
+  stepCountingDay,
   warnShowToAll
 } from '../../utils/_module.mjs';
 import { WeatherManager } from '../../weather/_module.mjs';
@@ -531,7 +533,7 @@ export class BigCal extends HandlebarsApplicationMixin(ApplicationV2) {
       week.multiDayEvents = allMultiDayEvents.filter((e) => e.weekIndex === weekIndex);
     });
     const seasonDay = this._selectedDate ?? date;
-    const currentSeason = enrichSeasonData(calendar.getCurrentSeason?.(seasonDay));
+    const currentSeason = enrichSeasonData(calendar.getCurrentSeason?.({ ...seasonDay, year: seasonDay.year - (calendar.years?.yearZero ?? 0) }));
     const currentEra = calendar.getCurrentEra?.();
     const monthWeekdaysRaw = calendar.getWeekdaysForMonth?.(month) ?? calendar.weekdaysArray ?? [];
     const monthWeekdays = monthWeekdaysRaw.length ? Array.from({ length: monthWeekdaysRaw.length }, (_, i) => monthWeekdaysRaw[(i + weekStartIdx) % monthWeekdaysRaw.length]) : monthWeekdaysRaw;
@@ -645,7 +647,7 @@ export class BigCal extends HandlebarsApplicationMixin(ApplicationV2) {
       weeks.push(currentWeek);
     }
     const seasonDay = this._selectedDate ?? date;
-    const currentSeason = enrichSeasonData(calendar.getCurrentSeason?.(seasonDay));
+    const currentSeason = enrichSeasonData(calendar.getCurrentSeason?.({ ...seasonDay, year: seasonDay.year - (calendar.years?.yearZero ?? 0) }));
     const currentEra = calendar.getCurrentEra?.();
     const weekdaysRaw = calendar.weekdaysArray ?? [];
     const weekdayData = weekdaysRaw.length ? Array.from({ length: weekdaysRaw.length }, (_, i) => weekdaysRaw[(i + weekStartIdx) % weekdaysRaw.length]) : weekdaysRaw;
@@ -680,100 +682,35 @@ export class BigCal extends HandlebarsApplicationMixin(ApplicationV2) {
     const { year, month } = date;
     const viewedDayOfMonth = date.dayOfMonth ?? 0;
     const yearZero = calendar.years?.yearZero ?? 0;
-    const daysInWeekRaw = calendar.daysInWeek;
     const weekStartIdx = getWeekStartIndex(calendar);
-    const currentDayOfWeek = dayOfWeek({ year, month, dayOfMonth: viewedDayOfMonth });
-    const offsetInWeek = (((currentDayOfWeek - weekStartIdx) % daysInWeekRaw) + daysInWeekRaw) % daysInWeekRaw;
-    let weekStartDayOfMonth = viewedDayOfMonth - offsetInWeek;
-    let weekStartMonth = month;
-    let weekStartYear = year;
-    const monthsInYear = calendar.monthsArray.length ?? 12;
-    if (weekStartDayOfMonth < 0) {
-      weekStartMonth--;
-      if (weekStartMonth < 0) {
-        weekStartMonth = monthsInYear - 1;
-        weekStartYear--;
-      }
-      const prevMonthDays = calendar.getDaysInMonth(weekStartMonth, weekStartYear - yearZero);
-      weekStartDayOfMonth = prevMonthDays + weekStartDayOfMonth;
-    }
-    while (true) {
-      const festivalDay = calendar.findFestivalDay({ year: weekStartYear - yearZero, month: weekStartMonth, dayOfMonth: weekStartDayOfMonth });
-      const weekStartMonthData = calendar.monthsArray[weekStartMonth];
-      if (festivalDay?.countsForWeekday === false || weekStartMonthData?.type === 'intercalary') {
-        weekStartDayOfMonth++;
-        if (weekStartDayOfMonth >= calendar.getDaysInMonth(weekStartMonth, weekStartYear - yearZero)) {
-          weekStartDayOfMonth = 0;
-          weekStartMonth++;
-          if (weekStartMonth >= monthsInYear) {
-            weekStartMonth = 0;
-            weekStartYear++;
-          }
-        }
-      } else {
-        break;
-      }
-    }
+    const run = getWeekRun(calendar, { year, month, dayOfMonth: viewedDayOfMonth });
+    const { year: weekStartYear, month: weekStartMonth, dayOfMonth: weekStartDayOfMonth } = run[0];
     const currentTime = game.time.components || {};
     const currentHour = currentTime.hour ?? 0;
-    const daysInWeek = calendar.daysInWeek;
+    const daysInWeek = run.length;
     const fogEnabled = isFogEnabled();
-    const days = [];
-    let currentDayOfMonth = weekStartDayOfMonth;
-    let currentMonth = weekStartMonth;
-    let currentYear = weekStartYear;
-    let weekdayIndex = 0;
-    while (weekdayIndex < daysInWeek) {
-      const monthData = calendar.monthsArray[currentMonth];
-      if (!monthData) break;
-      const festivalDay = calendar.findFestivalDay({ year: currentYear - yearZero, month: currentMonth, dayOfMonth: currentDayOfMonth });
-      const isIntercalary = festivalDay?.countsForWeekday === false || monthData?.type === 'intercalary';
-      if (isIntercalary) {
-        currentDayOfMonth++;
-        if (currentDayOfMonth >= calendar.getDaysInMonth(currentMonth, currentYear - yearZero)) {
-          currentDayOfMonth = 0;
-          currentMonth++;
-          if (currentMonth >= calendar.monthsArray.length) {
-            currentMonth = 0;
-            currentYear++;
-          }
-        }
-        continue;
-      }
+    const days = run.map((runDay) => {
+      const { year: currentYear, month: currentMonth, dayOfMonth: currentDayOfMonth } = runDay;
       const weekDayFogged = fogEnabled && !isRevealed(currentYear, currentMonth, currentDayOfMonth);
-      const dayNotes = weekDayFogged ? [] : this._getNotesForDay(notes, currentYear, currentMonth, currentDayOfMonth);
       const monthWeekdays = calendar.getWeekdaysForMonth?.(currentMonth) ?? calendar.weekdaysArray ?? [];
-      const weekdayData = monthWeekdays.length ? monthWeekdays[(weekdayIndex + weekStartIdx) % monthWeekdays.length] : null;
-      const dayName = weekdayData?.name ? _loc(weekdayData.name) : '';
-      const monthName = calendar.monthsArray[currentMonth]?.name ? _loc(calendar.monthsArray[currentMonth].name) : '';
+      const weekdayData = monthWeekdays[runDay.weekday] ?? null;
       const isToday = this._isToday(currentYear, currentMonth, currentDayOfMonth);
-      const selectedHour =
-        this._selectedTimeSlot?.year === currentYear && this._selectedTimeSlot?.month === currentMonth && this._selectedTimeSlot?.dayOfMonth === currentDayOfMonth ? this._selectedTimeSlot.hour : null;
-      days.push({
+      const isSelectedDay = this._selectedTimeSlot?.year === currentYear && this._selectedTimeSlot?.month === currentMonth && this._selectedTimeSlot?.dayOfMonth === currentDayOfMonth;
+      return {
         day: currentDayOfMonth + 1,
         dayOfMonth: currentDayOfMonth,
         year: currentYear,
         month: currentMonth,
         isFogged: weekDayFogged,
-        monthName: monthName,
-        dayName: dayName,
+        monthName: calendar.monthsArray[currentMonth]?.name ? _loc(calendar.monthsArray[currentMonth].name) : '',
+        dayName: weekdayData?.name ? _loc(weekdayData.name) : '',
         isToday: isToday,
         currentHour: isToday ? currentHour : null,
-        selectedHour: selectedHour,
+        selectedHour: isSelectedDay ? this._selectedTimeSlot.hour : null,
         isRestDay: weekdayData?.isRestDay || false,
-        notes: dayNotes
-      });
-      weekdayIndex++;
-      currentDayOfMonth++;
-      if (currentDayOfMonth >= calendar.getDaysInMonth(currentMonth, currentYear - yearZero)) {
-        currentDayOfMonth = 0;
-        currentMonth++;
-        if (currentMonth >= calendar.monthsArray.length) {
-          currentMonth = 0;
-          currentYear++;
-        }
-      }
-    }
+        notes: weekDayFogged ? [] : this._getNotesForDay(notes, currentYear, currentMonth, currentDayOfMonth)
+      };
+    });
     const timeSlots = [];
     const hoursPerDay = calendar?.days?.hoursPerDay ?? 24;
     for (let hour = 0; hour < hoursPerDay; hour++) timeSlots.push({ label: hour.toString(), hour: hour });
@@ -783,9 +720,9 @@ export class BigCal extends HandlebarsApplicationMixin(ApplicationV2) {
     });
     let dayOfYear = viewedDayOfMonth + 1;
     for (let m = 0; m < month; m++) dayOfYear += calendar.getDaysInMonth(m, year - yearZero);
-    const weekNumber = Math.ceil(dayOfYear / daysInWeek);
+    const weekNumber = calendar.weekNumberInYear?.({ year: year - yearZero, month, dayOfMonth: viewedDayOfMonth }) ?? Math.ceil(dayOfYear / calendar.daysInWeek);
     const seasonDay = this._selectedDate ?? date;
-    const currentSeason = enrichSeasonData(calendar.getCurrentSeason?.(seasonDay));
+    const currentSeason = enrichSeasonData(calendar.getCurrentSeason?.({ ...seasonDay, year: seasonDay.year - (calendar.years?.yearZero ?? 0) }));
     const currentEra = calendar.getCurrentEra?.();
     const weekWeekdaysRaw = calendar.getWeekdaysForMonth?.(weekStartMonth) ?? calendar.weekdaysArray ?? [];
     const weekWeekdays = weekWeekdaysRaw.length ? Array.from({ length: weekWeekdaysRaw.length }, (_, i) => weekWeekdaysRaw[(i + weekStartIdx) % weekWeekdaysRaw.length]) : weekWeekdaysRaw;
@@ -858,7 +795,7 @@ export class BigCal extends HandlebarsApplicationMixin(ApplicationV2) {
       yearGrid.push(yearRow);
     }
     const seasonDay = this._selectedDate ?? date;
-    const currentSeason = enrichSeasonData(calendar.getCurrentSeason?.(seasonDay));
+    const currentSeason = enrichSeasonData(calendar.getCurrentSeason?.({ ...seasonDay, year: seasonDay.year - (calendar.years?.yearZero ?? 0) }));
     const currentEra = calendar.getCurrentEra?.();
     const startYearComponents = { year: startYear, month: 0, dayOfMonth: 0 };
     const endYearComponents = { year: startYear + 8, month: 0, dayOfMonth: 0 };
@@ -1732,44 +1669,8 @@ export class BigCal extends HandlebarsApplicationMixin(ApplicationV2) {
     const yearZero = calendar.years?.yearZero ?? 0;
     switch (this._displayMode) {
       case 'week': {
-        const daysInWeek = calendar.daysInWeek;
-        let newDayOfMonth = (current.dayOfMonth ?? 0) + direction * daysInWeek;
-        let newMonth = current.month;
-        let newYear = current.year;
-        const daysInCurrentMonth = calendar.getDaysInMonth(newMonth, newYear - yearZero);
-        if (newDayOfMonth >= daysInCurrentMonth) {
-          newDayOfMonth -= daysInCurrentMonth;
-          newMonth++;
-          if (newMonth >= calendar.monthsArray.length) {
-            newMonth = 0;
-            newYear++;
-          }
-        } else if (newDayOfMonth < 0) {
-          newMonth--;
-          if (newMonth < 0) {
-            newMonth = calendar.monthsArray.length - 1;
-            newYear--;
-          }
-          newDayOfMonth += calendar.getDaysInMonth(newMonth, newYear - yearZero);
-        }
-        while (calendar.monthsArray[newMonth]?.type === 'intercalary') {
-          if (direction > 0) {
-            newDayOfMonth = 0;
-            newMonth++;
-            if (newMonth >= calendar.monthsArray.length) {
-              newMonth = 0;
-              newYear++;
-            }
-          } else {
-            newMonth--;
-            if (newMonth < 0) {
-              newMonth = calendar.monthsArray.length - 1;
-              newYear--;
-            }
-            newDayOfMonth = Math.max(0, calendar.getDaysInMonth(newMonth, newYear - yearZero) - 1);
-          }
-        }
-        this.viewedDate = { year: newYear, month: newMonth, dayOfMonth: newDayOfMonth };
+        const run = getWeekRun(calendar, { year: current.year, month: current.month, dayOfMonth: current.dayOfMonth ?? 0 });
+        this.viewedDate = stepCountingDay(calendar, direction > 0 ? run.at(-1) : run[0], direction);
         break;
       }
       case 'year': {

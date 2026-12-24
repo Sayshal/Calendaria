@@ -334,7 +334,7 @@ export async function cmdAdvance(args) {
   const dt = getCurrentDateTime();
   const secondsPerRound = calendar.secondsPerRound ?? 6;
   const yearZero = calendar.years?.yearZero ?? 0;
-  const weekDelta = calendar.weekStepDays({ year: dt.year - yearZero, month: dt.month, dayOfMonth: dt.dayOfMonth }, value);
+  const weekDelta = baseUnit === 'week' ? calendar.weekStepDays({ year: dt.year - yearZero, month: dt.month, dayOfMonth: dt.dayOfMonth }, value) : 0;
   const updates = {
     second: { second: (dt.second ?? 0) + value },
     round: { second: (dt.second ?? 0) + value * secondsPerRound },

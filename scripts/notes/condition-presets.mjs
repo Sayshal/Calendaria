@@ -1,7 +1,7 @@
 import { CalendarManager } from '../calendar/_module.mjs';
 import { MOON_PHASE_LABELS } from '../constants.mjs';
-import { getCalendarMoonPhaseIndex, getLastDayOfMonth, getMoonPhaseCountInYear } from '../utils/_module.mjs';
-import { dayOfWeek, getMoonSubPhase } from './_module.mjs';
+import { getCalendarMoonPhaseIndex, getMoonPhaseCountInYear } from '../utils/_module.mjs';
+import { dayOfWeek, getFieldValue, getMoonSubPhase } from './_module.mjs';
 
 /**
  * Build a condition tree AND group from children.
@@ -78,12 +78,11 @@ export function getConditionPresets(startDate) {
   const mn = cal.moonsArray ?? [];
   const d = (startDate?.dayOfMonth ?? 0) + 1;
   const m = startDate?.month ?? 0;
-  const diw = cal.daysInWeek ?? wd.length ?? 7;
   const wdi = startDate ? dayOfWeek(startDate) + 1 : 1;
-  const internal = startDate ? { year: startDate.year - (cal.years?.yearZero ?? 0), month: m, dayOfMonth: startDate.dayOfMonth ?? 0 } : null;
-  const wn = (internal && cal.weekNumberInMonth?.(internal)) ?? Math.ceil(d / diw);
-  const lastDay = startDate ? getLastDayOfMonth(startDate) : d;
-  const iwn = (internal && cal.inverseWeekNumberInMonth?.(internal)) ?? Math.floor((lastDay - d) / diw) + 1;
+  const wn = startDate ? getFieldValue('weekNumberInMonth', startDate) : 1;
+  const iwn = startDate ? getFieldValue('inverseWeekNumber', startDate) : 1;
+  const cycle = cal.weekCycle;
+  const cycleWeekdays = wd.map((_, i) => i).filter((i) => !cycle || cycle.some((row) => row.days.includes(i)));
   const wdName = wd[wdi - 1] ? _loc(wd[wdi - 1].name) : `Day ${wdi}`;
   const moName = mo[m] ? _loc(mo[m].name ?? '') : '';
   const L = 'CALENDARIA.Note.Preset.';
@@ -91,9 +90,8 @@ export function getConditionPresets(startDate) {
   p.push({ id: 'everyDay', group: G.BASIC, label: _loc(`${L}EveryDay`), tree: andGroup([cond('epoch', '%', 1)]) });
   const hasLeapYears = mo.some((month) => month.leapDays != null);
   if (hasLeapYears) p.push({ id: 'leapYearOnly', group: G.BASIC, label: _loc(`${L}LeapYearOnly`), tree: andGroup([cond('isLeapYear', '==', true)]) });
-  for (let i = 0; i < wd.length; i++)
-    p.push({ id: `everyWeekday_${i}`, group: G.WEEKLY, label: _loc(`${L}EveryWeekday`, { weekday: _loc(wd[i].name) }), tree: andGroup([cond('weekday', '==', i + 1)]) });
-  p.push({ id: 'fortnightly', group: G.WEEKLY, label: _loc(`${L}Fortnightly`, { weekday: wdName }), tree: andGroup([cond('weekday', '==', wdi), cond('totalWeek', '%', 2)]) });
+  for (const i of cycleWeekdays) p.push({ id: `everyWeekday_${i}`, group: G.WEEKLY, label: _loc(`${L}EveryWeekday`, { weekday: _loc(wd[i].name) }), tree: andGroup([cond('weekday', '==', i + 1)]) });
+  p.push({ id: 'fortnightly', group: G.WEEKLY, label: _loc(`${L}Fortnightly`, { weekday: wdName }), tree: andGroup([cond('weekday', '==', wdi), cond('weekdayOccurrence', '%', 2)]) });
   p.push({ id: 'monthlyOnDay', group: G.MONTHLY, label: _loc(`${L}MonthlyOnDay`, { day: d }), tree: andGroup([cond('day', '==', d)]) });
   p.push({
     id: 'monthlyWeekday',
@@ -107,7 +105,7 @@ export function getConditionPresets(startDate) {
     label: _loc(`${L}MonthlyInverseWeekday`, { ordinal: ordinal(iwn), weekday: wdName }),
     tree: andGroup([cond('weekday', '==', wdi), cond('inverseWeekNumber', '==', iwn)])
   });
-  for (let i = 0; i < wd.length; i++) {
+  for (const i of cycleWeekdays) {
     p.push({
       id: `firstWeekday_${i}`,
       group: G.MONTHLY,
@@ -115,7 +113,7 @@ export function getConditionPresets(startDate) {
       tree: andGroup([cond('weekday', '==', i + 1), cond('weekNumberInMonth', '==', 1)])
     });
   }
-  for (let i = 0; i < wd.length; i++) {
+  for (const i of cycleWeekdays) {
     p.push({
       id: `lastWeekday_${i}`,
       group: G.MONTHLY,
@@ -139,7 +137,12 @@ export function getConditionPresets(startDate) {
     });
   }
   for (const n of [2, 3, 7, 14, 30]) p.push({ id: `everyNDays_${n}`, group: G.INTERVAL, label: _loc(`${L}EveryNDays`, { n }), tree: andGroup([cond('epoch', '%', n)]) });
-  p.push({ id: 'everyXWeekday', group: G.INTERVAL, label: _loc(`${L}EveryXWeekday`, { n: ordinal(2), weekday: wdName }), tree: andGroup([cond('weekday', '==', wdi), cond('totalWeek', '%', 2)]) });
+  p.push({
+    id: 'everyXWeekday',
+    group: G.INTERVAL,
+    label: _loc(`${L}EveryXWeekday`, { n: ordinal(2), weekday: wdName }),
+    tree: andGroup([cond('weekday', '==', wdi), cond('weekdayOccurrence', '%', 2)])
+  });
   p.push({ id: 'everyXMonthlyDate', group: G.INTERVAL, label: _loc(`${L}EveryXMonthlyDate`, { n: ordinal(2), day: d }), tree: andGroup([cond('month', '%', 2), cond('day', '==', d)]) });
   p.push({
     id: 'everyXMonthlyWeekday',

@@ -435,7 +435,7 @@ function getOccurrencesInRangeForTree(noteData, rangeStart, rangeEnd, max = 100)
  * @returns {object[]} Array of occurrence dates
  */
 export function getNextOccurrences(noteData, fromDate, count = 1, maxSearchDays) {
-  const searchDays = maxSearchDays ?? (noteData.conditionTree ? getSearchDistanceFromTree(noteData.conditionTree) * (count + 1) : 366 * (count + 1));
+  const searchDays = maxSearchDays ?? 366;
   const rangeEnd = addDays(fromDate, searchDays);
   return getOccurrencesInRange(noteData, fromDate, rangeEnd, count);
 }

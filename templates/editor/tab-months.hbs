@@ -59,8 +59,7 @@
             <input type="number" id="editor-month-{{this.index}}-leap" name="months.{{this.key}}.leapDays"
               value="{{this.leapDays}}" min="0" class="col-leap">
             <select id="editor-month-{{this.index}}-weekday" name="months.{{this.key}}.startingWeekday"
-              class="col-start-weekday" {{#if @root.hasActiveCycle}}disabled data-tooltip
-              aria-label="{{localize 'CALENDARIA.Editor.Tooltip.StartingWeekdayCycleDisabled'}}"{{/if}}>
+              class="col-start-weekday">
               <option value="" {{#unless this.hasStartingWeekday}}selected{{/unless}}>
                 {{localize "ATLAS.Common.Auto"}}
               </option>
@@ -102,11 +101,11 @@
               value="{{#if this.hasCustomWeekdays}}true{{/if}}">
             {{#if this.hasCustomWeekdays}}
               {{#each this.customWeekdays}}
-                <input type="hidden" name="months.{{../key}}.weekdays.{{@key}}.name" value="{{this.name}}">
-                <input type="hidden" name="months.{{../key}}.weekdays.{{@key}}.abbreviation"
+                <input type="hidden" name="months.{{../key}}.weekdays.{{this.key}}.name" value="{{this.name}}">
+                <input type="hidden" name="months.{{../key}}.weekdays.{{this.key}}.abbreviation"
                   value="{{this.abbreviation}}">
                 {{#if this.isRestDay}}
-                  <input type="hidden" name="months.{{../key}}.weekdays.{{@key}}.isRestDay" value="true">
+                  <input type="hidden" name="months.{{../key}}.weekdays.{{this.key}}.isRestDay" value="true">
                 {{/if}}
               {{/each}}
             {{/if}}

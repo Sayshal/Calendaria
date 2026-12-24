@@ -461,6 +461,7 @@ export const CONDITION_FIELDS = {
   WEEK_IN_YEAR: 'weekInYear',
   WEEK_NUMBER_IN_MONTH: 'weekNumberInMonth',
   WEEKDAY: 'weekday',
+  WEEKDAY_OCCURRENCE: 'weekdayOccurrence',
   WEEKS_BEFORE_MONTH_END: 'weeksBeforeMonthEnd',
   WEEKS_BEFORE_YEAR_END: 'weeksBeforeYearEnd',
   YEAR: 'year'

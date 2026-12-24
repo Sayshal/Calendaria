@@ -958,6 +958,7 @@ export function buildOpenAppsMenuItem() {
  * @returns {number} Weekday index in 0..daysInWeek-1
  */
 export function getWeekStartIndex(calendar) {
+  if (calendar?.weekCycle) return 0;
   const id = calendar?.years?.weekStartWeekdayId;
   if (!id) return 0;
   const keys = Object.keys(calendar?.days?.values ?? {});
@@ -1000,6 +1001,104 @@ export function getLeadingDays(calendar, year, month, startDayOfWeek) {
 }
 
 /**
+ * Number of days a date picker offers for a month, or for the year on a monthless calendar.
+ * @param {object} calendar - Calendar instance
+ * @param {number} year - Display year
+ * @param {number} month - Month index (0-based)
+ * @returns {number} Day count
+ */
+export function getDatePickerDayCount(calendar, year, month) {
+  const internalYear = year - (calendar.years?.yearZero ?? 0);
+  return (calendar.isMonthless ? calendar.getDaysInYear(internalYear) : calendar.getDaysInMonth(month, internalYear)) || 30;
+}
+
+/**
+ * Keep the day list of a rendered date picker partial in step with its month and year.
+ * @param {HTMLElement} html - Element containing the date picker partial
+ * @param {object} calendar - Calendar instance
+ */
+export function bindDatePickerDays(html, calendar) {
+  const monthSelect = html.querySelector('#month-select');
+  const daySelect = html.querySelector('#day-select');
+  const yearInput = html.querySelector('[name="year"]');
+  if (!daySelect || !yearInput) return;
+  const refreshDays = () => {
+    const dayCount = getDatePickerDayCount(calendar, parseInt(yearInput.value), parseInt(monthSelect?.value ?? 0));
+    const keptDay = Math.min(parseInt(daySelect.value) || 1, dayCount);
+    daySelect.innerHTML = Array.from({ length: dayCount }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('');
+    daySelect.value = String(keptDay);
+  };
+  monthSelect?.addEventListener('change', refreshDays);
+  yearInput.addEventListener('change', refreshDays);
+}
+
+/**
+ * Whether a date takes a weekday slot.
+ * @param {object} calendar - Calendar instance
+ * @param {{year: number, month: number, dayOfMonth: number}} date - Date with display year
+ * @returns {boolean} False for intercalary months and non-weekday festivals
+ */
+export function isCountingDay(calendar, date) {
+  return calendar.isCountingDay({ year: date.year - (calendar.years?.yearZero ?? 0), month: date.month, dayOfMonth: date.dayOfMonth });
+}
+
+/**
+ * Step to the adjacent day that takes a weekday slot.
+ * @param {object} calendar - Calendar instance
+ * @param {{year: number, month: number, dayOfMonth: number}} date - Date with display year
+ * @param {number} dir - 1 for the next day, -1 for the previous
+ * @returns {{year: number, month: number, dayOfMonth: number}} Adjacent counting day
+ */
+export function stepCountingDay(calendar, date, dir) {
+  const yearZero = calendar.years?.yearZero ?? 0;
+  const monthCount = calendar.monthsArray.length;
+  let { year, month, dayOfMonth } = date;
+  for (let guard = 0; guard < 1000; guard++) {
+    dayOfMonth += dir;
+    if (dayOfMonth < 0 || dayOfMonth >= calendar.getDaysInMonth(month, year - yearZero)) {
+      month += dir;
+      if (month < 0) {
+        month = monthCount - 1;
+        year--;
+      } else if (month >= monthCount) {
+        month = 0;
+        year++;
+      }
+      const daysInMonth = calendar.getDaysInMonth(month, year - yearZero);
+      dayOfMonth = dir > 0 ? 0 : daysInMonth - 1;
+      if (!daysInMonth) {
+        dayOfMonth = dir > 0 ? -1 : 0;
+        continue;
+      }
+    }
+    if (isCountingDay(calendar, { year, month, dayOfMonth })) break;
+  }
+  return { year, month, dayOfMonth };
+}
+
+/**
+ * Collect the counting days that share a week with a date.
+ * @param {object} calendar - Calendar instance
+ * @param {{year: number, month: number, dayOfMonth: number}} date - Date with display year; a day without a weekday resolves to the next counting day
+ * @returns {Array<{year: number, month: number, dayOfMonth: number, weekday: number}>} Days of the cycle row, or of the run of consecutive weekdays
+ */
+export function getWeekRun(calendar, date) {
+  const yearZero = calendar.years?.yearZero ?? 0;
+  const daysInWeek = calendar.daysInWeek;
+  const weekStartIdx = getWeekStartIndex(calendar);
+  const describe = (d) => {
+    const internal = { year: d.year - yearZero, month: d.month, dayOfMonth: d.dayOfMonth };
+    const weekday = calendar._computeDayOfWeek(internal);
+    return { year: d.year, month: d.month, dayOfMonth: d.dayOfMonth, weekday, column: (weekday - weekStartIdx + daysInWeek) % daysInWeek, row: calendar.weekIndexSinceEpoch?.(internal) ?? null };
+  };
+  const sameWeek = (earlier, later) => (earlier.row != null ? earlier.row === later.row : earlier.column < later.column);
+  const run = [describe(isCountingDay(calendar, date) ? date : stepCountingDay(calendar, date, 1))];
+  for (let prev = describe(stepCountingDay(calendar, run[0], -1)); run.length < daysInWeek && sameWeek(prev, run[0]); prev = describe(stepCountingDay(calendar, prev, -1))) run.unshift(prev);
+  for (let next = describe(stepCountingDay(calendar, run.at(-1), 1)); run.length < daysInWeek && sameWeek(run.at(-1), next); next = describe(stepCountingDay(calendar, next, 1))) run.push(next);
+  return run;
+}
+
+/**
  * Build a per-day grid plan for a month on a calendar with an active week cycle.
  * @param {object} calendar - Calendar instance
  * @param {number} year - Display year (with yearZero applied)
@@ -1014,6 +1113,14 @@ export function buildCycleMonthPlan(calendar, year, month) {
   const daysInWeek = calendar.daysInWeek;
   const rows = [];
   const colByDay = new Map();
+  if (calendar.monthsArray[month]?.type === 'intercalary') {
+    for (let d = 0; d < daysInMonth; d++) {
+      if (d % daysInWeek === 0) rows.push(new Array(daysInWeek).fill(null));
+      rows.at(-1)[d % daysInWeek] = d;
+      colByDay.set(d, d % daysInWeek);
+    }
+    return { rows, colByDay };
+  }
   let currentRow = null;
   let prev = null;
   for (let d = 0; d < daysInMonth; d++) {

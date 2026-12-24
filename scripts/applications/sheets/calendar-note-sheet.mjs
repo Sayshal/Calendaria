@@ -21,7 +21,7 @@ import {
   wrapInRootGroup
 } from '../../notes/_module.mjs';
 import { daysBetween } from '../../notes/date-utils.mjs';
-import { canDeleteNote, formatForLocation, getAvailableMacros } from '../../utils/_module.mjs';
+import { bindDatePickerDays, canDeleteNote, formatForLocation, getAvailableMacros, getDatePickerDayCount } from '../../utils/_module.mjs';
 import { CalendarEditor, ConditionBuilderDialog } from '../_module.mjs';
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
@@ -1038,7 +1038,7 @@ export class CalendarNoteSheet extends HandlebarsApplicationMixin(foundry.applic
    */
   static async _showDatePickerDialog(calendar, currentYear, currentMonth, currentDay) {
     const isMonthless = calendar?.isMonthless ?? false;
-    const maxDays = isMonthless ? (calendar.getDaysInYear?.(currentYear) ?? 365) : (calendar.getDaysInMonth?.(currentMonth, currentYear) ?? 30);
+    const maxDays = getDatePickerDayCount(calendar, currentYear, currentMonth);
     const content = await foundry.applications.handlebars.renderTemplate(TEMPLATES.PARTIALS.DATE_PICKER, {
       formClass: '',
       year: currentYear,
@@ -1057,20 +1057,7 @@ export class CalendarNoteSheet extends HandlebarsApplicationMixin(foundry.applic
           return { year: parseInt(button.form.elements.year.value), month, day: parseInt(button.form.elements.day.value) };
         }
       },
-      render: (_event, dialog) => {
-        if (isMonthless) return;
-        const html = dialog.element;
-        const monthSelect = html.querySelector('#month-select');
-        const daySelect = html.querySelector('#day-select');
-        if (!monthSelect || !daySelect) return;
-        monthSelect.addEventListener('change', () => {
-          const selectedMonth = parseInt(monthSelect.value);
-          const daysInSelectedMonth = calendar.monthsArray[selectedMonth]?.days || 30;
-          daySelect.innerHTML = Array.from({ length: daysInSelectedMonth }, (_, i) => i + 1)
-            .map((d) => `<option value="${d}">${d}</option>`)
-            .join('');
-        });
-      },
+      render: (_event, dialog) => bindDatePickerDays(dialog.element, calendar),
       rejectClose: false
     });
   }
@@ -1200,6 +1187,7 @@ export class CalendarNoteSheet extends HandlebarsApplicationMixin(foundry.applic
       weekInMonth: _loc('CALENDARIA.Condition.Field.WeekInMonth'),
       weekInYear: _loc('CALENDARIA.Condition.Field.WeekInYear'),
       totalWeek: _loc('CALENDARIA.Note.Condition.TotalWeek'),
+      weekdayOccurrence: _loc('CALENDARIA.Condition.Field.WeekdayOccurrence'),
       weeksBeforeMonthEnd: _loc('CALENDARIA.Condition.Field.WeeksBeforeMonthEnd'),
       weeksBeforeYearEnd: _loc('CALENDARIA.Condition.Field.WeeksBeforeYearEnd'),
       season: _loc('CALENDARIA.Common.Season'),

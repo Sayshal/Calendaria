@@ -134,10 +134,7 @@ export default class ReminderScheduler {
       }
       if (!occursToday && !occursOnReminderDay) return false;
       if (occursOnReminderDay && currentMinutes >= reminderMinuteOfDay) return true;
-      if (occursToday && allDay) {
-        if (offsetMinutes === 0) return true;
-        if (currentMinutes <= offsetMinutes) return true;
-      }
+      if (occursToday && allDay && offsetMinutes === 0) return true;
       if (occursToday && !allDay && daysBefore === 0) {
         if (offsetMinutes === 0) return currentMinutes >= eventMinuteOfDay;
         return currentMinutes >= reminderMinuteOfDay && currentMinutes < eventMinuteOfDay;

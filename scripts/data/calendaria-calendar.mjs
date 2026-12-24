@@ -77,12 +77,18 @@ export default class CalendariaCalendar extends foundry.data.CalendarData {
 
   /** @returns {Array<object>} Months in calendar order (from keyed `months.values` collection) */
   get monthsArray() {
-    return this.months?.values ? Object.values(this.months.values) : [];
+    const source = this.months?.values;
+    if (!source) return [];
+    if (this.__monthsArray?.source !== source) this.__monthsArray = { source, array: Object.values(source) };
+    return this.__monthsArray.array;
   }
 
   /** @returns {Array<object>} Weekdays in calendar order (from keyed `days.values` collection) */
   get weekdaysArray() {
-    return this.days?.values ? Object.values(this.days.values) : [];
+    const source = this.days?.values;
+    if (!source) return [];
+    if (this.__weekdaysArray?.source !== source) this.__weekdaysArray = { source, array: Object.values(source) };
+    return this.__weekdaysArray.array;
   }
 
   /** @returns {Array<object>} Seasons in calendar order (from keyed `seasons.values` collection) */
@@ -173,12 +179,12 @@ export default class CalendariaCalendar extends foundry.data.CalendarData {
     const { regular: regularDays } = this._getDaysPerYear();
     let year = regularDays > 0 ? Math.floor(dayOfMonth / regularDays) : 0;
     let dby = this.totalDaysBeforeYear(year);
-    while (dby > dayOfMonth) {
+    while (regularDays > 0 && dby > dayOfMonth) {
       year--;
       dby = this.totalDaysBeforeYear(year);
     }
     let nextDby = this.totalDaysBeforeYear(year + 1);
-    while (nextDby <= dayOfMonth) {
+    while (regularDays > 0 && nextDby <= dayOfMonth) {
       year++;
       dby = nextDby;
       nextDby = this.totalDaysBeforeYear(year + 1);
@@ -230,6 +236,17 @@ export default class CalendariaCalendar extends foundry.data.CalendarData {
     const components = { ...raw, year: raw.year + (this.years?.yearZero ?? 0) };
     const formatStr = this.isMonthless ? 'YYYY-DDD HH:mm:ss' : 'YYYY-MM-DD HH:mm:ss';
     return formatCustom(this, components, formatStr);
+  }
+
+  /**
+   * Copy incoming data so the model never shares its source with the caller.
+   * @param {object} data - Raw source data
+   * @param {object} [options] - Initialization options
+   * @returns {object} Source owned by this model
+   * @override
+   */
+  _initializeSource(data, options = {}) {
+    return super._initializeSource(foundry.utils.deepClone(data), options);
   }
 
   /**
@@ -803,6 +820,7 @@ export default class CalendariaCalendar extends foundry.data.CalendarData {
    */
   _cumulativeLeapCount(displayYear) {
     const { period, perPeriod, cumulative, intervals } = this._getLeapYearLookup();
+    if (!intervals.length) return 0;
     if (!cumulative) {
       let count = 0;
       if (displayYear > 0) {
@@ -1043,7 +1061,7 @@ export default class CalendariaCalendar extends foundry.data.CalendarData {
     if (override) return override.sunset - override.sunrise;
     const components = typeof time === 'number' ? this.timeToComponents(time) : time;
     const hoursPerDay = this.days.hoursPerDay;
-    const daysPerYear = this.days.daysPerYear ?? 365;
+    const daysPerYear = this.days.daysPerYear ?? this._getDaysPerYear().regular;
     let dayOfYear = components.dayOfMonth;
     for (let i = 0; i < components.month; i++) dayOfYear += this.getDaysInMonth(i, components.year);
     if (zone?.latitude != null) {
@@ -1214,6 +1232,7 @@ export default class CalendariaCalendar extends foundry.data.CalendarData {
   _getNonCountingFestivalEntries() {
     const calendarId = this.metadata?.id;
     if (!calendarId) return [];
+    if (this.__nonCounting?.revision === NoteManager.revision) return this.__nonCounting.entries;
     const stubs = NoteManager.getAllNotes();
     const months = this.monthsArray;
     const result = [];
@@ -1226,6 +1245,7 @@ export default class CalendariaCalendar extends foundry.data.CalendarData {
       if (months[start.month]?.type === 'intercalary') continue;
       result.push({ month: start.month, dayOfMonth: start.dayOfMonth, duration: stub.flagData?.duration ?? 1, leapYearOnly: !!linked.leapYearOnly, leapDuration: linked.leapDuration ?? null });
     }
+    this.__nonCounting = { revision: NoteManager.revision, entries: result };
     return result;
   }
 
@@ -1694,7 +1714,8 @@ export default class CalendariaCalendar extends foundry.data.CalendarData {
       if (season.monthStart != null && season.monthEnd != null) {
         const currentMonth = components.month;
         const startDay = season.dayStart ?? 0;
-        const endDay = season.dayEnd ?? (months[season.monthEnd]?.days ?? 30) - 1;
+        const lastReferenceDay = (months[season.monthEnd]?.days ?? 30) - 1;
+        const endDay = season.dayEnd == null || season.dayEnd >= lastReferenceDay ? Infinity : season.dayEnd;
         if (season.monthStart === season.monthEnd) {
           if (currentMonth === season.monthStart && components.dayOfMonth >= startDay && components.dayOfMonth <= endDay) return season;
         } else if (season.monthStart < season.monthEnd) {
@@ -1711,7 +1732,7 @@ export default class CalendariaCalendar extends foundry.data.CalendarData {
         const [em, ed] = this.#rawDoyToMonthDay(season.dayEnd);
         const current = components.month * 1000 + components.dayOfMonth;
         const start = sm * 1000 + sd;
-        const end = em * 1000 + ed;
+        const end = em * 1000 + (ed >= (months[em]?.days ?? 1) - 1 ? 999 : ed);
         const inRange = start <= end ? current >= start && current <= end : current >= start || current <= end;
         if (inRange) return season;
       }
@@ -1812,6 +1833,7 @@ export default class CalendariaCalendar extends foundry.data.CalendarData {
    */
   getWeekdayForDate(time = game.time.worldTime) {
     const components = typeof time === 'number' ? this.timeToComponents(time) : time;
+    if (!this.isCountingDay(components)) return null;
     const weekdays = this.getWeekdaysForMonth(components.month);
     const weekdayIndex = this._computeDayOfWeek(components);
     const weekday = weekdays[weekdayIndex];
@@ -1824,9 +1846,20 @@ export default class CalendariaCalendar extends foundry.data.CalendarData {
    * @returns {Array<{name: string, days: number[]}>|null} Rows of checked weekday indices
    */
   get weekCycle() {
+    const cycleSource = this.weeks?.cycle;
+    const daySource = this._source.days?.values;
+    if (this.__weekCycle?.cycleSource !== cycleSource || this.__weekCycle.daySource !== daySource) this.__weekCycle = { cycleSource, daySource, rows: this._normalizeWeekCycle() };
+    return this.__weekCycle.rows;
+  }
+
+  /**
+   * Build the normalized week cycle rows from source data.
+   * @returns {Array<{name: string, days: number[]}>|null} Rows of checked weekday indices, or null when no cycle is active
+   */
+  _normalizeWeekCycle() {
     const rows = this.weeks?.cycle ? Object.values(this.weeks.cycle) : [];
     if (!rows.length) return null;
-    const weekdayKeys = Object.keys(this.days?.values ?? {});
+    const weekdayKeys = Object.keys(this._source.days?.values ?? {});
     if (!weekdayKeys.length) return null;
     const norm = rows.map((r) => ({ name: r.name || '', days: weekdayKeys.flatMap((k, i) => (r.days?.[k] !== false ? [i] : [])) })).filter((r) => r.days.length);
     if (!norm.length) return null;
@@ -1870,13 +1903,22 @@ export default class CalendariaCalendar extends foundry.data.CalendarData {
    * @returns {number} Counting days (non-weekday festivals and intercalary days excluded)
    */
   _countingDaysFor(components, sinceYearStart = false) {
+    const lookup = this._getLeapYearLookup();
+    const revision = NoteManager.revision;
+    if (this.__countingDays?.lookup !== lookup || this.__countingDays.revision !== revision || this.__countingDays.values.size > 20000) this.__countingDays = { lookup, revision, values: new Map() };
+    const cache = this.__countingDays.values;
+    const cacheKey = `${components.year}|${components.month}|${components.dayOfMonth ?? 0}|${sinceYearStart}`;
+    const cached = cache.get(cacheKey);
+    if (cached !== undefined) return cached;
     let dayOfYear = components.dayOfMonth ?? 0;
     for (let m = 0; m < components.month; m++) dayOfYear += this.getDaysInMonth(m, components.year);
     const ctx = { year: components.year, month: components.month, dayOfMonth: components.dayOfMonth ?? 0 };
     const withinYear = dayOfYear - ((this.countNonWeekdayFestivalsBefore?.(ctx) ?? 0) + (this.countIntercalaryDaysBefore?.(ctx) ?? 0));
-    if (sinceYearStart) return withinYear;
-    const beforeYear = this.totalDaysBeforeYear(components.year) - ((this.countNonWeekdayFestivalsBeforeYear?.(components.year) ?? 0) + (this.countIntercalaryDaysBeforeYear?.(components.year) ?? 0));
-    return beforeYear + withinYear;
+    let result = withinYear;
+    if (!sinceYearStart)
+      result += this.totalDaysBeforeYear(components.year) - ((this.countNonWeekdayFestivalsBeforeYear?.(components.year) ?? 0) + (this.countIntercalaryDaysBeforeYear?.(components.year) ?? 0));
+    cache.set(cacheKey, result);
+    return result;
   }
 
   /**
@@ -1900,10 +1942,8 @@ export default class CalendariaCalendar extends foundry.data.CalendarData {
    * @returns {{year: number, month: number, origin: number, slot: number}|null} Segment start, or null when no month has a fixed start
    */
   _cycleSegmentFor(components, cycle) {
-    const months = this.monthsArray;
-    for (let m = components.month; m >= 0; m--) if (months[m]?.startingWeekday != null) return this._cycleSegmentAt(components.year, m, cycle);
-    for (let m = months.length - 1; m > components.month; m--) if (months[m]?.startingWeekday != null) return this._cycleSegmentAt(components.year - 1, m, cycle);
-    return null;
+    const anchor = this._fixedStartAnchor(components);
+    return anchor && this._cycleSegmentAt(anchor.year, anchor.month, cycle);
   }
 
   /**
@@ -1914,7 +1954,7 @@ export default class CalendariaCalendar extends foundry.data.CalendarData {
    * @returns {{year: number, month: number, origin: number, slot: number}} Counting-day origin of the month's day 0 and its anchor slot
    */
   _cycleSegmentAt(year, month, cycle) {
-    const target = this.monthsArray[month].startingWeekday;
+    const target = this._restartWeekday(month);
     const flat = cycle.flatMap((r) => r.days);
     let slot = flat.indexOf(target);
     if (slot === -1)
@@ -1944,6 +1984,7 @@ export default class CalendariaCalendar extends foundry.data.CalendarData {
    * @returns {number} Rows between the two segment starts
    */
   _cycleSegmentDelta(cycle, prev, next) {
+    if (next.origin === prev.origin) return 0;
     const naturalSlot = prev.slot + next.origin - prev.origin;
     const prevRow = this._cycleRowAtSlot(cycle, prev.slot);
     const cycleLength = this._cyclePositionAtSlot(cycle, 0).cycleLength;
@@ -1959,18 +2000,14 @@ export default class CalendariaCalendar extends foundry.data.CalendarData {
    * @returns {number} Week index at the year's first segment start
    */
   _cycleYearBase(year, cycle, fixedMonths) {
-    const key = JSON.stringify([
-      cycle,
-      fixedMonths.map((m) => this.monthsArray[m].startingWeekday),
-      this.effectiveFirstWeekday,
-      this._getDaysPerYear(),
-      this._getLeapYearLookup().key,
-      this._getNonCountingFestivalEntries()
-    ]);
-    if (this.__cycleBase?.key !== key) this.__cycleBase = { key, years: new Map() };
+    const key = this._weekdayCacheKey();
+    if (this.__cycleBase?.key !== key) this.__cycleBase = { key, years: new Map(), deltas: new Map() };
     const cache = this.__cycleBase.years;
     if (cache.has(year)) return cache.get(year);
+    const deltas = this.__cycleBase.deltas;
     const yearDelta = (y) => {
+      const shape = this._leapShape(y);
+      if (deltas.has(shape)) return deltas.get(shape);
       let delta = 0;
       let prev = this._cycleSegmentAt(y, fixedMonths[0], cycle);
       for (let i = 1; i <= fixedMonths.length; i++) {
@@ -1978,6 +2015,7 @@ export default class CalendariaCalendar extends foundry.data.CalendarData {
         delta += this._cycleSegmentDelta(cycle, prev, next);
         prev = next;
       }
+      deltas.set(shape, delta);
       return delta;
     };
     const step = year > 0 ? 1 : -1;
@@ -2004,7 +2042,7 @@ export default class CalendariaCalendar extends foundry.data.CalendarData {
     const countingDays = this._countingDaysFor(components);
     const segment = this._cycleSegmentFor(components, cycle);
     if (!segment) return this._cycleRowAtSlot(cycle, countingDays + this.effectiveFirstWeekday);
-    const fixedMonths = this.monthsArray.flatMap((m, i) => (m?.startingWeekday != null ? [i] : []));
+    const fixedMonths = this._restartMonths();
     let base = this._cycleYearBase(segment.year, cycle, fixedMonths);
     let prev = this._cycleSegmentAt(segment.year, fixedMonths[0], cycle);
     for (const m of fixedMonths) {
@@ -2036,7 +2074,7 @@ export default class CalendariaCalendar extends foundry.data.CalendarData {
   inverseWeekNumberInMonth(components) {
     const w = this.weekIndexSinceEpoch(components);
     if (w == null) return null;
-    const lastDay = this.getDaysInMonth(components.month, components.year) - 1;
+    const lastDay = (this.isMonthless ? this.getDaysInYear(components.year) : this.getDaysInMonth(components.month, components.year)) - 1;
     return this.weekIndexSinceEpoch({ year: components.year, month: components.month, dayOfMonth: lastDay }) - w + 1;
   }
 
@@ -2064,7 +2102,8 @@ export default class CalendariaCalendar extends foundry.data.CalendarData {
     if (!cycle || !weeks) return weeks * daysInWeek;
     const pos = this._computeCyclePosition(components);
     if (!pos) return weeks * daysInWeek;
-    if (this.monthsArray.some((m) => m?.startingWeekday != null)) return this._walkWeekStepDays(components, weeks, pos.weekdayIndex);
+    const mustWalk = this._restartMonths().length > 0 || this.monthsArray.some((m) => m?.type === 'intercalary') || this._getNonCountingFestivalEntries().length > 0;
+    if (mustWalk && !this.isMonthless) return this._walkWeekStepDays(components, weeks, pos.weekdayIndex);
     const n = cycle.length;
     const dir = Math.sign(weeks);
     let delta = 0;
@@ -2129,7 +2168,7 @@ export default class CalendariaCalendar extends foundry.data.CalendarData {
         dayOfMonth = this.getDaysInMonth(month, year) - 1;
       }
       const date = { year, month, dayOfMonth };
-      if (this.monthsArray[month]?.type === 'intercalary' || this.findFestivalDay(date)?.countsForWeekday === false) continue;
+      if (!this.isCountingDay(date)) continue;
       const row = this.weekIndexSinceEpoch(date);
       if (dir > 0 ? row > targetRow : row < targetRow) return lastInRow;
       if (row !== targetRow) continue;
@@ -2137,6 +2176,126 @@ export default class CalendariaCalendar extends foundry.data.CalendarData {
       if (dir > 0 ? wd >= weekday : wd <= weekday) return delta;
       lastInRow = delta;
     }
+  }
+
+  /**
+   * Whether a date takes a weekday slot.
+   * @param {object} components - Internal-year components ({year, month, dayOfMonth})
+   * @returns {boolean} False for intercalary months and non-weekday festivals
+   */
+  isCountingDay(components) {
+    if (this.monthsArray[components.month]?.type === 'intercalary') return false;
+    if (!this._getNonCountingFestivalEntries().length) return true;
+    const nextDay = { ...components, dayOfMonth: (components.dayOfMonth ?? 0) + 1 };
+    return this.countNonWeekdayFestivalsBefore(nextDay) === this.countNonWeekdayFestivalsBefore(components);
+  }
+
+  /** @returns {string} Key that changes whenever cached weekday math must be rebuilt */
+  _weekdayCacheKey() {
+    return `${NoteManager.revision}|${this._getLeapYearLookup().key}|${this.effectiveFirstWeekday}`;
+  }
+
+  /**
+   * Key shared by every year whose weekday layout is identical.
+   * @param {number} year - Internal year
+   * @returns {string} Leap status of the year and the one after it
+   */
+  _leapShape(year) {
+    return `${this.isLeapYear(year)}|${this.isLeapYear(year + 1)}`;
+  }
+
+  /**
+   * Find the fixed-start month that anchors the weekday of a date.
+   * @param {object} components - Internal-year components ({year, month, dayOfMonth})
+   * @returns {{year: number, month: number}|null} Anchoring month, or null when weekdays run from the epoch
+   */
+  _fixedStartAnchor(components) {
+    const restarts = this._restartMonths();
+    if (!restarts.length) return null;
+    const month = restarts.findLast((m) => m <= components.month);
+    return month != null ? { year: components.year, month } : { year: components.year - 1, month: restarts.at(-1) };
+  }
+
+  /**
+   * Weekday that restarts the weekday sequence at the start of a month.
+   * @param {number} month - Month index
+   * @returns {number|null} Weekday index, or null when the month continues from the previous one
+   */
+  _restartWeekday(month) {
+    const fixed = this.monthsArray[month]?.startingWeekday;
+    if (fixed != null) return fixed;
+    return month === 0 && this.years?.resetWeekdays === true ? this.effectiveFirstWeekday : null;
+  }
+
+  /** @returns {number[]} Month indices where the weekday sequence restarts, ascending */
+  _restartMonths() {
+    const months = this.monthsArray;
+    if (this.__restartMonths?.months !== months) {
+      const count = Math.max(months.length, 1);
+      this.__restartMonths = { months, values: Array.from({ length: count }, (_, month) => month).filter((month) => this._restartWeekday(month) != null) };
+    }
+    return this.__restartMonths.values;
+  }
+
+  /**
+   * Running count of a date's weekday, comparable between dates to measure every Nth occurrence.
+   * @param {object} components - Internal-year components ({year, month, dayOfMonth})
+   * @returns {number} Count of days sharing this date's weekday up to this date from a fixed origin, or 0 on a day without a weekday
+   */
+  weekdayOccurrenceIndex(components) {
+    if (!this.isCountingDay(components)) return 0;
+    const key = this._weekdayCacheKey();
+    if (this.__weekdayOccurrences?.key !== key) {
+      const cycle = this.weekCycle;
+      const starts = this._restartMonths().map((month) => ({ month, slot: cycle ? this._cycleSegmentAt(0, month, cycle).slot : this._restartWeekday(month) }));
+      const flat = cycle ? cycle.flatMap((row) => row.days) : Array.from({ length: this.daysInWeek }, (_, index) => index);
+      this.__weekdayOccurrences = { key, starts, flat, shapes: new Map(), years: new Map() };
+    }
+    const { starts, flat, shapes, years } = this.__weekdayOccurrences;
+    const weekdayAt = (slot) => flat[((slot % flat.length) + flat.length) % flat.length];
+    const countThrough = (slot, weekday) => {
+      const full = Math.floor((slot + 1) / flat.length);
+      return full * flat.filter((wd) => wd === weekday).length + flat.slice(0, slot + 1 - full * flat.length).filter((wd) => wd === weekday).length;
+    };
+    const counting = this._countingDaysFor(components);
+    if (!starts.length) return countThrough(counting + this.effectiveFirstWeekday, weekdayAt(counting + this.effectiveFirstWeekday));
+    const originOf = (year, month) => this._countingDaysFor({ year, month, dayOfMonth: 0 });
+    const shapeOf = (year) => {
+      const shapeKey = this._leapShape(year);
+      if (!shapes.has(shapeKey)) {
+        const origins = [...starts.map((start) => originOf(year, start.month)), originOf(year + 1, starts[0].month)];
+        const running = new Array(this.daysInWeek).fill(0);
+        const prefix = starts.map((start, index) => {
+          const before = [...running];
+          const lastSlot = start.slot + origins[index + 1] - origins[index] - 1;
+          for (let wd = 0; wd < running.length; wd++) running[wd] += countThrough(lastSlot, wd) - countThrough(start.slot - 1, wd);
+          return before;
+        });
+        shapes.set(shapeKey, { prefix, totals: running });
+      }
+      return shapes.get(shapeKey);
+    };
+    let index = starts.findLastIndex((start) => start.month <= components.month);
+    const year = index === -1 ? components.year - 1 : components.year;
+    if (index === -1) index = starts.length - 1;
+    if (!years.size) years.set(year, new Array(this.daysInWeek).fill(0));
+    if (!years.has(year)) {
+      const step = year > years.keys().next().value ? 1 : -1;
+      let known = year;
+      while (!years.has(known)) known -= step;
+      while (known !== year) {
+        const before = years.get(known);
+        known += step;
+        const totals = shapeOf(step > 0 ? known - 1 : known).totals;
+        years.set(
+          known,
+          before.map((count, wd) => count + step * totals[wd])
+        );
+      }
+    }
+    const slot = starts[index].slot + counting - originOf(year, starts[index].month);
+    const weekday = weekdayAt(slot);
+    return years.get(year)[weekday] + shapeOf(year).prefix[index][weekday] + countThrough(slot, weekday) - countThrough(starts[index].slot - 1, weekday);
   }
 
   /**
@@ -2148,19 +2307,12 @@ export default class CalendariaCalendar extends foundry.data.CalendarData {
     const daysInWeek = this.daysInWeek;
     const cyclePos = this._computeCyclePosition(components);
     if (cyclePos) return cyclePos.weekdayIndex;
-    const monthData = this.monthsArray[components.month];
-    if (monthData?.startingWeekday != null) {
-      const dayIndex = components.dayOfMonth ?? 0;
-      const ctx = { year: components.year, month: components.month, dayOfMonth: dayIndex };
-      const monthStart = { ...ctx, dayOfMonth: 0 };
-      const festivalDays = (this.countNonWeekdayFestivalsBefore?.(ctx) ?? 0) - (this.countNonWeekdayFestivalsBefore?.(monthStart) ?? 0);
-      const intercalaryDays = (this.countIntercalaryDaysBefore?.(ctx) ?? 0) - (this.countIntercalaryDaysBefore?.(monthStart) ?? 0);
-      const nonCounting = festivalDays + intercalaryDays;
-      return (monthData.startingWeekday + dayIndex - nonCounting + daysInWeek * 100) % daysInWeek;
+    const anchor = this._fixedStartAnchor(components);
+    if (anchor) {
+      const offset = this._countingDaysFor(components) - this._countingDaysFor({ year: anchor.year, month: anchor.month, dayOfMonth: 0 });
+      return (((this._restartWeekday(anchor.month) + offset) % daysInWeek) + daysInWeek) % daysInWeek;
     }
-    const firstWeekday = this.effectiveFirstWeekday;
-    const countingDays = this._countingDaysFor(components, this.years?.resetWeekdays === true);
-    return (((countingDays + firstWeekday) % daysInWeek) + daysInWeek) % daysInWeek;
+    return (((this._countingDaysFor(components) + this.effectiveFirstWeekday) % daysInWeek) + daysInWeek) % daysInWeek;
   }
 
   /**

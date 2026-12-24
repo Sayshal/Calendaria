@@ -604,7 +604,7 @@ export class MiniCal extends HandlebarsApplicationMixin(ApplicationV2) {
       if (intercalaryDays.length > 0) weeks.push(currentWeek);
       else if (lastRegularWeek) lastRegularWeek.push(...currentWeek);
     }
-    const viewedComponents = { month, dayOfMonth: Math.floor(daysInMonth / 2) };
+    const viewedComponents = { year: year - (calendar.years?.yearZero ?? 0), month, dayOfMonth: Math.floor(daysInMonth / 2) };
     const currentSeason = enrichSeasonData(calendar.getCurrentSeason?.(viewedComponents));
     const currentEra = calendar.getCurrentEra?.();
     const monthWeekdaysRaw = calendar.getWeekdaysForMonth?.(month) ?? calendar.weekdaysArray ?? [];
@@ -730,7 +730,7 @@ export class MiniCal extends HandlebarsApplicationMixin(ApplicationV2) {
       }
       weeks.push(currentWeek);
     }
-    const viewedComponents = { month: 0, dayOfMonth: viewedDayOfMonth };
+    const viewedComponents = { year: year - (calendar.years?.yearZero ?? 0), month: 0, dayOfMonth: viewedDayOfMonth };
     const currentSeason = enrichSeasonData(calendar.getCurrentSeason?.(viewedComponents));
     const currentEra = calendar.getCurrentEra?.();
     const weekdaysRaw = calendar.weekdaysArray ?? [];

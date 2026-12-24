@@ -169,6 +169,12 @@ const FIELD_REGISTRY = {
     category: 'week',
     label: 'CALENDARIA.Condition.Field.TotalWeek'
   },
+  [CONDITION_FIELDS.WEEKDAY_OCCURRENCE]: {
+    inputType: 'number',
+    operators: ALL_OPS,
+    category: 'weekday',
+    label: 'CALENDARIA.Condition.Field.WeekdayOccurrence'
+  },
   [CONDITION_FIELDS.WEEKS_BEFORE_MONTH_END]: {
     inputType: 'number',
     operators: ALL_OPS,

@@ -362,7 +362,7 @@ function convertDaily(noteData) {
 function convertWeekly(noteData) {
   const interval = noteData.repeatInterval || 1;
   const children = [ct('weekday', '==', dayOfWeek(noteData.startDate) + 1)];
-  if (interval > 1) children.push(ct('totalWeek', '%', interval));
+  if (interval > 1) children.push(ct('weekdayOccurrence', '%', interval));
   return buildAndGroup(children);
 }
 

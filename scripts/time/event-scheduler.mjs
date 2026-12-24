@@ -1,6 +1,6 @@
 import { CalendarManager } from '../calendar/_module.mjs';
 import { HOOKS, MODULE, TEMPLATES } from '../constants.mjs';
-import { NoteManager, compareDates, generateRandomOccurrences, getCurrentDate, isPresetDefaultMacro, needsRandomRegeneration } from '../notes/_module.mjs';
+import { NoteManager, compareDates, daysBetween, generateRandomOccurrences, getCurrentDate, isRecurringMatch, isPresetDefaultMacro, needsRandomRegeneration } from '../notes/_module.mjs';
 import { WeatherManager } from '../weather/_module.mjs';
 
 /**
@@ -87,16 +87,18 @@ export default class EventScheduler {
     if (!previousDate || !currentDate) return false;
     const startDate = note.flagData.startDate;
     if (!startDate) return false;
+    const tree = note.flagData.conditionTree;
+    const recurring = (note.flagData.repeat && note.flagData.repeat !== 'never') || tree?.children?.length > 0 || (tree?.type === 'condition' && !!tree.field);
+    const eventDay = recurring ? currentDate : startDate;
     const eventStart = {
-      year: startDate.year,
-      month: startDate.month,
-      dayOfMonth: startDate.dayOfMonth,
+      year: eventDay.year,
+      month: eventDay.month,
+      dayOfMonth: eventDay.dayOfMonth,
       hour: note.flagData.allDay ? 0 : (startDate.hour ?? 0),
       minute: note.flagData.allDay ? 0 : (startDate.minute ?? 0)
     };
-    const prevComparison = this.#compareDateTimes(previousDate, eventStart);
-    const currComparison = this.#compareDateTimes(currentDate, eventStart);
-    return prevComparison < 0 && currComparison >= 0;
+    if (this.#compareDateTimes(previousDate, eventStart) >= 0 || this.#compareDateTimes(currentDate, eventStart) < 0) return false;
+    return !recurring || isRecurringMatch({ ...note.flagData, hasDuration: false }, currentDate);
   }
 
   /**
@@ -294,28 +296,10 @@ export default class EventScheduler {
     const end = { year: endDate.year, month: endDate.month, dayOfMonth: endDate.dayOfMonth };
     const current = { year: currentDate.year, month: currentDate.month, dayOfMonth: currentDate.dayOfMonth };
     if (compareDates(current, start) < 0 || compareDates(current, end) > 0) return null;
-    const totalDays = this.#daysBetween(start, end) + 1;
-    const currentDay = this.#daysBetween(start, current) + 1;
+    const totalDays = daysBetween(start, end) + 1;
+    const currentDay = daysBetween(start, current) + 1;
     if (totalDays <= 1) return null;
     return { currentDay, totalDays, percentage: Math.round((currentDay / totalDays) * 100), isFirstDay: currentDay === 1, isLastDay: currentDay === totalDays };
-  }
-
-  /**
-   * Calculate days between two dates.
-   * @param {object} start - Start date
-   * @param {object} end - End date
-   * @returns {number} Number of days between
-   * @private
-   */
-  static #daysBetween(start, end) {
-    const calendar = CalendarManager.getActiveCalendar();
-    const startSeconds = calendar.componentsToTime({ year: start.year, month: start.month, dayOfMonth: start.dayOfMonth, hour: 0, minute: 0, second: 0 });
-    const endSeconds = calendar.componentsToTime({ year: end.year, month: end.month, dayOfMonth: end.dayOfMonth, hour: 0, minute: 0, second: 0 });
-    const hoursPerDay = calendar?.days?.hoursPerDay ?? 24;
-    const minutesPerHour = calendar?.days?.minutesPerHour ?? 60;
-    const secondsPerMinute = calendar?.days?.secondsPerMinute ?? 60;
-    const secondsPerDay = hoursPerDay * minutesPerHour * secondsPerMinute;
-    return Math.floor((endSeconds - startSeconds) / secondsPerDay);
   }
 
   /**

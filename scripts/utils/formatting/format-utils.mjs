@@ -79,14 +79,41 @@ function fallbackWeekday(calendar, internalYear, month, dayOfMonth, dayOfYear, w
 }
 
 /**
+ * Wrap a function so it runs at most once.
+ * @param {Function} compute - Function producing the value
+ * @returns {Function} Function returning the cached value
+ */
+function once(compute) {
+  let done = false;
+  let value;
+  return () => {
+    if (!done) {
+      value = compute();
+      done = true;
+    }
+    return value;
+  };
+}
+
+/**
+ * Add properties that are computed when read.
+ * @param {object} target - Object to extend
+ * @param {Object<string, Function>} lazy - Property name to value function
+ * @returns {object} The target
+ */
+function withLazy(target, lazy) {
+  for (const [key, get] of Object.entries(lazy)) Object.defineProperty(target, key, { get, enumerable: true });
+  return target;
+}
+
+/**
  * Prepared date parts passed to formatters.
  * @param {object} calendar - The calendar data
  * @param {object} components - Time components { year, month, dayOfMonth (0-indexed), hour, minute, second }
  * @returns {object} - Object with all formatting parts
  */
 export function dateFormattingParts(calendar, components) {
-  const { year, month, dayOfMonth, hour = 0, minute = 0, second = 0 } = components;
-  const displayYear = year;
+  const { year: displayYear, month, dayOfMonth, hour = 0, minute = 0, second = 0 } = components;
   const yearZero = calendar?.years?.yearZero ?? 0;
   const internalYear = displayYear - yearZero;
   const isMonthless = calendar?.isMonthless ?? false;
@@ -106,7 +133,7 @@ export function dateFormattingParts(calendar, components) {
   const weekday = calendar?._computeDayOfWeek
     ? calendar._computeDayOfWeek({ year: internalYear, month, dayOfMonth })
     : fallbackWeekday(calendar, internalYear, month, dayOfMonth, dayOfYear, weekdays.length);
-  const weekdayData = weekdays[weekday];
+  const weekdayData = (calendar?.getWeekdaysForMonth?.(month) ?? weekdays)[weekday];
   const weekdayName = !isIntercalaryFestival && weekdayData?.name ? _loc(weekdayData.name) : '';
   const weekdayAbbr = isIntercalaryFestival ? '' : weekdayData?.abbreviation ? _loc(weekdayData.abbreviation) : weekdayName.slice(0, 3);
   const hoursPerDay = calendar?.days?.hoursPerDay ?? 24;
@@ -116,41 +143,37 @@ export function dateFormattingParts(calendar, components) {
   const isPM = hour >= midday;
   const meridiemFull = isPM ? amPm.pm || 'PM' : amPm.am || 'AM';
   const meridiemAbbr = isPM ? amPm.pmAbbr || meridiemFull : amPm.amAbbr || meridiemFull;
-  const eras = resolveArray(calendar, 'erasArray', 'eras');
-  const matchingEras = [];
-  if (eras.length > 0) {
-    for (const era of eras) {
+  const eraParts = once(() => {
+    const matchingEras = [];
+    for (const era of resolveArray(calendar, 'erasArray', 'eras')) {
       if (displayYear >= era.startYear && (era.endYear == null || displayYear <= era.endYear)) {
         const name = _loc(era.name);
         const abbr = era.abbreviation ? _loc(era.abbreviation) : name.slice(0, 2);
         matchingEras.push({ name, abbr, yearInEra: displayYear - era.startYear + 1 });
       }
     }
-  }
-  const primaryEra = matchingEras[0] || {};
-  const eraName = primaryEra.name || '';
-  const eraAbbr = primaryEra.abbr || '';
-  const eraYear = primaryEra.yearInEra || '';
-  const yearNames = calendar?.years?.names || [];
-  const yearNameEntry = yearNames.find((e) => e.year === displayYear);
-  const yearName = yearNameEntry ? _loc(yearNameEntry.name) : '';
-  let seasonName = '';
-  let seasonAbbr = '';
-  let seasonIndex = -1;
-  const rawSeason = calendar?.getCurrentSeason?.({ year, month, dayOfMonth, hour, minute, second });
-  const aliasZone = WeatherManager?.getActiveZone?.(null, globalThis.game?.scenes?.active);
-  const currentSeason = WeatherManager?.applySeasonAlias?.(rawSeason, aliasZone) ?? rawSeason;
-  if (currentSeason) {
-    seasonName = _loc(currentSeason.name);
-    seasonAbbr = currentSeason.abbreviation ? _loc(currentSeason.abbreviation) : seasonName.slice(0, 3);
-    const allSeasons = resolveArray(calendar, 'seasonsArray', 'seasons.values');
-    seasonIndex = allSeasons.indexOf(rawSeason);
-  }
+    const primaryEra = matchingEras[0] || {};
+    return { matchingEras, name: primaryEra.name || '', abbr: primaryEra.abbr || '', year: primaryEra.yearInEra || '' };
+  });
+  const yearName = once(() => {
+    const entry = (calendar?.years?.names || []).find((e) => e.year === displayYear);
+    return entry ? _loc(entry.name) : '';
+  });
+  const season = once(() => {
+    const rawSeason = calendar?.getCurrentSeason?.({ year: internalYear, month, dayOfMonth, hour, minute, second });
+    const aliasZone = WeatherManager?.getActiveZone?.(null, globalThis.game?.scenes?.active);
+    const currentSeason = WeatherManager?.applySeasonAlias?.(rawSeason, aliasZone) ?? rawSeason;
+    if (!currentSeason) return { name: '', abbr: '', index: -1 };
+    const name = _loc(currentSeason.name);
+    const abbr = currentSeason.abbreviation ? _loc(currentSeason.abbreviation) : name.slice(0, 3);
+    return { name, abbr, index: resolveArray(calendar, 'seasonsArray', 'seasons.values').indexOf(rawSeason) };
+  });
   const daysPerWeek = weekdays.length || 7;
   const cycleComponents = { year: internalYear, month, dayOfMonth };
-  const weekOfYear = calendar?.weekNumberInYear?.(cycleComponents) ?? Math.ceil((dayOfYear + 1) / daysPerWeek);
-  let weekOfMonth = calendar?.weekNumberInMonth?.(cycleComponents);
-  if (weekOfMonth == null) {
+  const weekOfYear = once(() => calendar?.weekNumberInYear?.(cycleComponents) ?? Math.ceil((dayOfYear + 1) / daysPerWeek));
+  const weekOfMonth = once(() => {
+    const cycled = calendar?.weekNumberInMonth?.(cycleComponents);
+    if (cycled != null) return cycled;
     let monthOffset = 0;
     if (!isMonthless && weekdays.length) {
       const firstWeekday = calendar?._computeDayOfWeek
@@ -160,120 +183,118 @@ export function dateFormattingParts(calendar, components) {
       const weekStartIdx = Math.max(0, weekStartId ? Object.keys(calendar?.days?.values ?? {}).indexOf(weekStartId) : 0);
       monthOffset = (((firstWeekday - weekStartIdx) % daysPerWeek) + daysPerWeek) % daysPerWeek;
     }
-    weekOfMonth = Math.ceil((dayOfMonth + 1 + monthOffset) / daysPerWeek);
-  }
-  let namedWeek = '';
-  let namedWeekAbbr = '';
-  let currentWeek = null;
-  if (typeof calendar?.getCurrentWeek === 'function') {
-    currentWeek = calendar.getCurrentWeek({ year: internalYear, month, dayOfMonth });
-  } else {
-    const weekNames = resolveArray(calendar, 'namedWeeksArray', 'weeks.names');
-    if (weekNames.length && daysPerWeek > 0) {
-      const weekIndex = (calendar?.weeks?.type || 'year-based') === 'month-based' ? dayOfMonth : dayOfYear;
-      let weekNumber = Math.floor(weekIndex / daysPerWeek) + 1;
-      let entry = weekNames.find((w) => Number(w.weekNumber) === weekNumber);
-      if (!entry && calendar?.weeks?.repeat) {
-        const maxWeekNumber = weekNames.reduce((max, w) => Math.max(max, Number(w.weekNumber) || 0), 0);
-        if (maxWeekNumber > 0) entry = weekNames.find((w) => Number(w.weekNumber) === ((weekNumber - 1) % maxWeekNumber) + 1);
+    return Math.ceil((dayOfMonth + 1 + monthOffset) / daysPerWeek);
+  });
+  const namedWeek = once(() => {
+    let currentWeek = null;
+    if (typeof calendar?.getCurrentWeek === 'function') {
+      currentWeek = calendar.getCurrentWeek({ year: internalYear, month, dayOfMonth });
+    } else {
+      const weekNames = resolveArray(calendar, 'namedWeeksArray', 'weeks.names');
+      if (weekNames.length && daysPerWeek > 0) {
+        const weekIndex = (calendar?.weeks?.type || 'year-based') === 'month-based' ? dayOfMonth : dayOfYear;
+        let weekNumber = Math.floor(weekIndex / daysPerWeek) + 1;
+        let entry = weekNames.find((w) => Number(w.weekNumber) === weekNumber);
+        if (!entry && calendar?.weeks?.repeat) {
+          const maxWeekNumber = weekNames.reduce((max, w) => Math.max(max, Number(w.weekNumber) || 0), 0);
+          if (maxWeekNumber > 0) entry = weekNames.find((w) => Number(w.weekNumber) === ((weekNumber - 1) % maxWeekNumber) + 1);
+        }
+        if (entry) currentWeek = { weekName: _loc(entry.name), weekAbbr: entry.abbreviation ? _loc(entry.abbreviation) : _loc(entry.name).slice(0, 3) };
       }
-      if (entry) currentWeek = { weekName: _loc(entry.name), weekAbbr: entry.abbreviation ? _loc(entry.abbreviation) : _loc(entry.name).slice(0, 3) };
     }
-  }
-  if (currentWeek) {
-    namedWeek = currentWeek.weekName || '';
-    namedWeekAbbr = currentWeek.weekAbbr || namedWeek.slice(0, 3);
-  }
-  let namedDay = '';
-  let namedDayAbbr = '';
-  let currentDayName = null;
-  if (typeof calendar?.getCurrentDayName === 'function') {
-    currentDayName = calendar.getCurrentDayName({ year: internalYear, month, dayOfMonth });
-  } else {
-    const dayNames = resolveArray(calendar, 'namedDaysArray', 'days.names');
-    if (dayNames.length) {
-      const dayIndex = (calendar?.days?.nameMode || 'year-based') === 'month-based' ? dayOfMonth : dayOfYear;
-      let dayNumber = dayIndex + 1;
-      let entry = dayNames.find((d) => Number(d.dayNumber) === dayNumber);
-      if (!entry && calendar?.days?.nameRepeat) {
-        const maxDayNumber = dayNames.reduce((max, d) => Math.max(max, Number(d.dayNumber) || 0), 0);
-        if (maxDayNumber > 0) entry = dayNames.find((d) => Number(d.dayNumber) === ((dayNumber - 1) % maxDayNumber) + 1);
+    const name = currentWeek?.weekName || '';
+    return { name, abbr: currentWeek?.weekAbbr || name.slice(0, 3) };
+  });
+  const namedDay = once(() => {
+    let currentDayName = null;
+    if (typeof calendar?.getCurrentDayName === 'function') {
+      currentDayName = calendar.getCurrentDayName({ year: internalYear, month, dayOfMonth });
+    } else {
+      const dayNames = resolveArray(calendar, 'namedDaysArray', 'days.names');
+      if (dayNames.length) {
+        const dayIndex = (calendar?.days?.nameMode || 'year-based') === 'month-based' ? dayOfMonth : dayOfYear;
+        let dayNumber = dayIndex + 1;
+        let entry = dayNames.find((d) => Number(d.dayNumber) === dayNumber);
+        if (!entry && calendar?.days?.nameRepeat) {
+          const maxDayNumber = dayNames.reduce((max, d) => Math.max(max, Number(d.dayNumber) || 0), 0);
+          if (maxDayNumber > 0) entry = dayNames.find((d) => Number(d.dayNumber) === ((dayNumber - 1) % maxDayNumber) + 1);
+        }
+        if (entry) currentDayName = { dayName: _loc(entry.name), dayAbbr: entry.abbreviation ? _loc(entry.abbreviation) : _loc(entry.name).slice(0, 3) };
       }
-      if (entry) currentDayName = { dayName: _loc(entry.name), dayAbbr: entry.abbreviation ? _loc(entry.abbreviation) : _loc(entry.name).slice(0, 3) };
     }
-  }
-  if (currentDayName) {
-    namedDay = currentDayName.dayName || '';
-    namedDayAbbr = currentDayName.dayAbbr || namedDay.slice(0, 3);
-  }
-  let climateZoneName = '';
-  let climateZoneAbbr = '';
-  const activeZone = calendar?.getActiveClimateZone?.();
-  if (activeZone) {
-    climateZoneName = activeZone.name ? _loc(activeZone.name) : activeZone.id || '';
-    climateZoneAbbr = climateZoneName.slice(0, 3);
-  }
-  return {
-    y: displayYear,
-    yy: String(displayYear).slice(-2),
-    yyyy: String(displayYear).padStart(4, '0'),
-    yearName: yearName,
-    M: isIntercalaryFestival || isMonthless ? '' : month + 1,
-    MM: isIntercalaryFestival || isMonthless ? '' : String(month + 1).padStart(2, '0'),
-    MMM: monthAbbr,
-    MMMM: monthName,
-    Mo: isIntercalaryFestival || isMonthless ? '' : ordinal(month + 1),
-    D: isMonthless ? dayOfYear + 1 : dayOfMonth + 1,
-    DD: isMonthless ? String(dayOfYear + 1).padStart(2, '0') : String(dayOfMonth + 1).padStart(2, '0'),
-    Do: isMonthless ? ordinal(dayOfYear + 1) : ordinal(dayOfMonth + 1),
-    DDD: String(dayOfYear + 1).padStart(3, '0'),
-    E: weekdayAbbr,
-    EE: weekdayAbbr,
-    EEE: weekdayAbbr,
-    EEEE: weekdayName,
-    EEEEE: weekdayName?.charAt(0) || '',
-    e: isIntercalaryFestival ? '' : weekday,
-    d: isIntercalaryFestival ? '' : weekday,
-    dd: weekdayAbbr?.slice(0, 2) || '',
-    ddd: weekdayAbbr,
-    dddd: weekdayName,
-    w: weekOfYear,
-    ww: String(weekOfYear).padStart(2, '0'),
-    W: weekOfMonth,
-    namedWeek: namedWeek,
-    namedWeekAbbr: namedWeekAbbr,
-    namedDay: namedDay,
-    namedDayAbbr: namedDayAbbr,
-    H: hour,
-    HH: String(hour).padStart(2, '0'),
-    h: hour12,
-    hh: String(hour12).padStart(2, '0'),
-    m: minute,
-    mm: String(minute).padStart(2, '0'),
-    s: second,
-    ss: String(second).padStart(2, '0'),
-    A: meridiemAbbr,
-    a: meridiemAbbr.toLowerCase(),
-    meridiemFull: meridiemFull,
-    G: eraAbbr,
-    GG: eraAbbr,
-    GGG: eraAbbr,
-    GGGG: eraName,
-    era: eraName,
-    eraAbbr: eraAbbr,
-    eraYear: eraYear,
-    matchingEras: matchingEras,
-    Q: seasonIndex >= 0 ? seasonIndex + 1 : '',
-    QQ: seasonIndex >= 0 ? String(seasonIndex + 1).padStart(2, '0') : '',
-    QQQ: seasonAbbr,
-    QQQQ: seasonName,
-    season: seasonName,
-    seasonAbbr: seasonAbbr,
-    seasonIndex: seasonIndex,
-    z: climateZoneAbbr,
-    zzzz: climateZoneName,
-    dayOfYear: dayOfYear
-  };
+    const name = currentDayName?.dayName || '';
+    return { name, abbr: currentDayName?.dayAbbr || name.slice(0, 3) };
+  });
+  const climateZone = once(() => {
+    const activeZone = calendar?.getActiveClimateZone?.();
+    return activeZone ? (activeZone.name ? _loc(activeZone.name) : activeZone.id || '') : '';
+  });
+  const seasonNumber = () => (season().index >= 0 ? season().index + 1 : '');
+  return withLazy(
+    {
+      y: displayYear,
+      yy: String(displayYear).slice(-2),
+      yyyy: String(displayYear).padStart(4, '0'),
+      M: isIntercalaryFestival || isMonthless ? '' : month + 1,
+      MM: isIntercalaryFestival || isMonthless ? '' : String(month + 1).padStart(2, '0'),
+      MMM: monthAbbr,
+      MMMM: monthName,
+      Mo: isIntercalaryFestival || isMonthless ? '' : ordinal(month + 1),
+      D: isMonthless ? dayOfYear + 1 : dayOfMonth + 1,
+      DD: isMonthless ? String(dayOfYear + 1).padStart(2, '0') : String(dayOfMonth + 1).padStart(2, '0'),
+      Do: isMonthless ? ordinal(dayOfYear + 1) : ordinal(dayOfMonth + 1),
+      DDD: String(dayOfYear + 1).padStart(3, '0'),
+      E: weekdayAbbr,
+      EE: weekdayAbbr,
+      EEE: weekdayAbbr,
+      EEEE: weekdayName,
+      EEEEE: weekdayName?.charAt(0) || '',
+      e: isIntercalaryFestival ? '' : weekday,
+      d: isIntercalaryFestival ? '' : weekday,
+      dd: weekdayAbbr?.slice(0, 2) || '',
+      ddd: weekdayAbbr,
+      dddd: weekdayName,
+      H: hour,
+      HH: String(hour).padStart(2, '0'),
+      h: hour12,
+      hh: String(hour12).padStart(2, '0'),
+      m: minute,
+      mm: String(minute).padStart(2, '0'),
+      s: second,
+      ss: String(second).padStart(2, '0'),
+      A: meridiemAbbr,
+      a: meridiemAbbr.toLowerCase(),
+      meridiemFull: meridiemFull,
+      dayOfYear: dayOfYear
+    },
+    {
+      yearName,
+      w: weekOfYear,
+      ww: () => String(weekOfYear()).padStart(2, '0'),
+      W: weekOfMonth,
+      namedWeek: () => namedWeek().name,
+      namedWeekAbbr: () => namedWeek().abbr,
+      namedDay: () => namedDay().name,
+      namedDayAbbr: () => namedDay().abbr,
+      G: () => eraParts().abbr,
+      GG: () => eraParts().abbr,
+      GGG: () => eraParts().abbr,
+      GGGG: () => eraParts().name,
+      era: () => eraParts().name,
+      eraAbbr: () => eraParts().abbr,
+      eraYear: () => eraParts().year,
+      matchingEras: () => eraParts().matchingEras,
+      Q: seasonNumber,
+      QQ: () => (season().index >= 0 ? String(seasonNumber()).padStart(2, '0') : ''),
+      QQQ: () => season().abbr,
+      QQQQ: () => season().name,
+      season: () => season().name,
+      seasonAbbr: () => season().abbr,
+      seasonIndex: () => season().index,
+      z: () => climateZone().slice(0, 3),
+      zzzz: climateZone
+    }
+  );
 }
 
 /**
@@ -417,7 +438,7 @@ export function formatApproximateTime(calendar, components, zone = null) {
  */
 export function formatApproximateDate(calendar, components) {
   const parts = dateFormattingParts(calendar, components);
-  const rawSeason = calendar?.getCurrentSeason?.(components);
+  const rawSeason = calendar?.getCurrentSeason?.({ ...components, year: components.year - (calendar?.years?.yearZero ?? 0) });
   if (!rawSeason) return parts.MMMM;
   const aliasZone = WeatherManager?.getActiveZone?.(null, globalThis.game?.scenes?.active);
   const season = WeatherManager?.applySeasonAlias?.(rawSeason, aliasZone) ?? rawSeason;
@@ -464,7 +485,65 @@ export function formatApproximateDate(calendar, components) {
 }
 
 /** Format tokens, longest-first per letter. */
-const TOKEN_REGEX = /\[([^\]]+)]|{([^}]+)}|YYYY|YY|Y|MMMM|MMM|MM|Mo|M|EEEEE|EEEE|EEE|EE|E|dddd|ddd|dd|Do|DDD|DD|D|d|e|GGGG|GGG|GG|G|QQQQ|QQQ|QQ|Q|zzzz|z|ww|w|W|HH|H|hh|h|mm|m|ss|s|A|a/g;
+/** Plain format tokens, longest first within each letter so the pattern matches greedily. */
+const FORMAT_TOKENS = [
+  'YYYY',
+  'YY',
+  'Y',
+  'MMMM',
+  'MMM',
+  'MM',
+  'Mo',
+  'M',
+  'EEEEE',
+  'EEEE',
+  'EEE',
+  'EE',
+  'E',
+  'dddd',
+  'ddd',
+  'dd',
+  'Do',
+  'DDD',
+  'DD',
+  'D',
+  'd',
+  'e',
+  'GGGG',
+  'GGG',
+  'GG',
+  'G',
+  'QQQQ',
+  'QQQ',
+  'QQ',
+  'Q',
+  'zzzz',
+  'z',
+  'ww',
+  'w',
+  'W',
+  'HH',
+  'H',
+  'hh',
+  'h',
+  'mm',
+  'm',
+  'ss',
+  's',
+  'A',
+  'a'
+];
+
+const TOKEN_REGEX = new RegExp(`\\[([^\\]]+)]|{([^}]+)}|${FORMAT_TOKENS.join('|')}`, 'g');
+
+/** Placeholder left by a token that resolved to nothing. */
+const EMPTY_TOKEN = '\uE000';
+
+/** An empty token together with the separators after it, or before it when none follow. */
+const EMPTY_TOKEN_RUN = /\uE000[\s,;:/.|-]+|[\s,;:/.|-]*\uE000/g;
+
+/** Tokens whose name differs from their key in the formatting parts. */
+const PART_KEYS = { YYYY: 'yyyy', YY: 'yy', Y: 'y' };
 
 /**
  * Values for bracketed and curly custom tokens in a format string.
@@ -474,30 +553,33 @@ const TOKEN_REGEX = /\[([^\]]+)]|{([^}]+)}|YYYY|YY|Y|MMMM|MMM|MM|Mo|M|EEEEE|EEEE
  * @returns {object} - Custom token values keyed by token name
  */
 function customTokenContext(calendar, components, parts) {
-  const cycleNum = getCycleNumber(calendar, components);
-  return {
-    moon: getMoonPhaseName(calendar, components),
-    era: parts.era,
-    eraAbbr: parts.eraAbbr,
-    yearInEra: parts.eraYear,
-    yearInEraOrdinal: parts.eraYear !== '' && parts.eraYear != null ? ordinal(parts.eraYear) : '',
-    season: parts.season,
-    seasonAbbr: parts.seasonAbbr,
-    namedWeek: parts.namedWeek,
-    namedWeekAbbr: parts.namedWeekAbbr,
-    namedDay: parts.namedDay,
-    namedDayAbbr: parts.namedDayAbbr,
-    ch: getCanonicalHour(calendar, components),
-    chAbbr: getCanonicalHourAbbr(calendar, components),
-    cycle: cycleNum,
-    cycleName: getCycleName(calendar, components) || cycleNum,
-    cycleRoman: cycleNum ? toRomanNumeral(cycleNum) : '',
-    cycleYear: cycleNum,
-    approxTime: formatApproximateTime(calendar, components),
-    approxDate: formatApproximateDate(calendar, components),
-    meridiemFull: parts.meridiemFull,
-    yearName: parts.yearName
-  };
+  const cycleNum = once(() => getCycleNumber(calendar, components));
+  return withLazy(
+    {},
+    {
+      moon: () => getMoonPhaseName(calendar, components),
+      era: () => parts.era,
+      eraAbbr: () => parts.eraAbbr,
+      yearInEra: () => parts.eraYear,
+      yearInEraOrdinal: () => (parts.eraYear !== '' && parts.eraYear != null ? ordinal(parts.eraYear) : ''),
+      season: () => parts.season,
+      seasonAbbr: () => parts.seasonAbbr,
+      namedWeek: () => parts.namedWeek,
+      namedWeekAbbr: () => parts.namedWeekAbbr,
+      namedDay: () => parts.namedDay,
+      namedDayAbbr: () => parts.namedDayAbbr,
+      ch: () => getCanonicalHour(calendar, components),
+      chAbbr: () => getCanonicalHourAbbr(calendar, components),
+      cycle: cycleNum,
+      cycleName: () => getCycleName(calendar, components) || cycleNum(),
+      cycleRoman: () => (cycleNum() ? toRomanNumeral(cycleNum()) : ''),
+      cycleYear: cycleNum,
+      approxTime: () => formatApproximateTime(calendar, components),
+      approxDate: () => formatApproximateDate(calendar, components),
+      meridiemFull: () => parts.meridiemFull,
+      yearName: () => parts.yearName
+    }
+  );
 }
 
 /**
@@ -510,64 +592,29 @@ function customTokenContext(calendar, components, parts) {
 export function formatCustom(calendar, components, formatStr) {
   const parts = dateFormattingParts(calendar, components);
   const customContext = /[[{]/.test(formatStr) ? customTokenContext(calendar, components, parts) : {};
-  const tokenMap = {
-    YYYY: parts.yyyy,
-    YY: parts.yy,
-    Y: parts.y,
-    MMMM: parts.MMMM,
-    MMM: parts.MMM,
-    MM: parts.MM,
-    Mo: parts.Mo,
-    M: parts.M,
-    EEEEE: parts.EEEEE,
-    EEEE: parts.EEEE,
-    EEE: parts.EEE,
-    EE: parts.EE,
-    E: parts.E,
-    e: parts.e,
-    dddd: parts.dddd,
-    ddd: parts.ddd,
-    dd: parts.dd,
-    d: parts.d,
-    Do: parts.Do,
-    DDD: parts.DDD,
-    DD: parts.DD,
-    D: parts.D,
-    GGGG: parts.GGGG,
-    GGG: parts.GGG,
-    GG: parts.GG,
-    G: parts.G,
-    QQQQ: parts.QQQQ,
-    QQQ: parts.QQQ,
-    QQ: parts.QQ,
-    Q: parts.Q,
-    zzzz: parts.zzzz,
-    z: parts.z,
-    ww: parts.ww,
-    w: parts.w,
-    W: parts.W,
-    HH: parts.HH,
-    H: parts.H,
-    hh: parts.hh,
-    h: parts.h,
-    mm: parts.mm,
-    m: parts.m,
-    ss: parts.ss,
-    s: parts.s,
-    A: parts.A,
-    a: parts.a
-  };
-
   /**
    * Resolve a token string to its value.
    * @param {string} token - Format token to resolve
    */
   const resolveToken = (token) => {
-    if (token in tokenMap) return tokenMap[token];
+    if (FORMAT_TOKENS.includes(token)) return parts[PART_KEYS[token] ?? token];
     if (token in customContext) return customContext[token];
     return token;
   };
-  return formatStr.replace(TOKEN_REGEX, (match, bracketToken, curlyToken) => {
+  const formatted = formatStr.replace(TOKEN_REGEX, (...args) => {
+    const value = resolveMatch(...args);
+    return value === '' ? EMPTY_TOKEN : value;
+  });
+  return formatted.replace(EMPTY_TOKEN_RUN, '').trim();
+
+  /**
+   * Resolve one regex match to its text.
+   * @param {string} match - Matched token
+   * @param {string} [bracketToken] - Contents of a bracketed token
+   * @param {string} [curlyToken] - Contents of a curly token
+   * @returns {string|number} Token value
+   */
+  function resolveMatch(match, bracketToken, curlyToken) {
     const customToken = bracketToken ?? curlyToken;
     if (customToken) {
       if (customToken.includes('|')) {
@@ -615,8 +662,8 @@ export function formatCustom(calendar, components, formatStr) {
       }
       return customContext[customToken] ?? customToken;
     }
-    return tokenMap[match] ?? match;
-  });
+    return parts[PART_KEYS[match] ?? match] ?? match;
+  }
 }
 
 /**

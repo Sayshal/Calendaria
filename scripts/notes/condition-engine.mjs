@@ -48,6 +48,25 @@ function cycleWeekNumber(calendar, date, method) {
 }
 
 /**
+ * Ordinal of a date's weekday within its month, counted from the start or the end.
+ * @param {object} calendar - Active calendar
+ * @param {object} date - Date with display year, month, dayOfMonth
+ * @param {number} dir - 1 to count from the month start, -1 from the month end
+ * @returns {number} 1-based ordinal
+ */
+function weekdayOrdinalInMonth(calendar, date, dir) {
+  const internal = toInternal(calendar, date);
+  const target = calendar._computeDayOfWeek(internal);
+  const daysInMonth = calendar.getDaysInMonth(internal.month, internal.year);
+  let ordinal = 1;
+  for (let d = internal.dayOfMonth - dir; d >= 0 && d < daysInMonth; d -= dir) {
+    const day = { ...internal, dayOfMonth: d };
+    if (calendar.isCountingDay(day) && calendar._computeDayOfWeek(day) === target) ordinal++;
+  }
+  return ordinal;
+}
+
+/**
  * Registry for custom field handlers that bypass the standard getFieldValue path.
  * @type {Map<string, Function>}
  */
@@ -161,7 +180,11 @@ export function getFieldValue(field, date, value2 = null, epochCtx = null) {
     }
     case CONDITION_FIELDS.WEEKDAY:
       return cache('weekday', () => dayOfWeek(date) + 1);
+    case CONDITION_FIELDS.WEEKDAY_OCCURRENCE:
+      return calendar?.weekdayOccurrenceIndex?.(toInternal(calendar, date)) ?? 0;
     case CONDITION_FIELDS.WEEK_NUMBER_IN_MONTH:
+      if (calendar?.weekCycle) return cache('weekdayOrdinal', () => weekdayOrdinalInMonth(calendar, date, 1));
+      return Math.ceil((date.dayOfMonth + 1) / (calendar?.daysInWeek ?? 7));
     case CONDITION_FIELDS.WEEK_IN_MONTH: {
       const cycled = cycleWeekNumber(calendar, date, 'weekNumberInMonth');
       if (cycled != null) return cycled;
@@ -169,8 +192,7 @@ export function getFieldValue(field, date, value2 = null, epochCtx = null) {
       return Math.ceil((date.dayOfMonth + 1) / diw);
     }
     case CONDITION_FIELDS.INVERSE_WEEK_NUMBER: {
-      const cycled = cycleWeekNumber(calendar, date, 'inverseWeekNumberInMonth');
-      if (cycled != null) return cycled;
+      if (calendar?.weekCycle) return cache('weekdayOrdinalFromEnd', () => weekdayOrdinalInMonth(calendar, date, -1));
       const diw = calendar?.daysInWeek ?? 7;
       const lastDay = cache('lastDayOfMonth', () => getLastDayOfMonth(date));
       return Math.floor((lastDay - (date.dayOfMonth + 1)) / diw) + 1;

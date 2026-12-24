@@ -19,12 +19,40 @@ import {
   validateNoteData
 } from './_module.mjs';
 
+/** Map that counts its own changes so dependants can cache against it. */
+class RevisionMap extends Map {
+  revision = 0;
+
+  /** @override */
+  set(key, value) {
+    this.revision++;
+    return super.set(key, value);
+  }
+
+  /** @override */
+  delete(key) {
+    this.revision++;
+    return super.delete(key);
+  }
+
+  /** @override */
+  clear() {
+    this.revision++;
+    super.clear();
+  }
+}
+
 /**
  * Main entry point for calendar notes system management.
  */
 export default class NoteManager {
-  /** @type {Map<string, object>} In-memory index of note stubs */
-  static #noteIndex = new Map();
+  /** @type {RevisionMap<string, object>} In-memory index of note stubs */
+  static #noteIndex = new RevisionMap();
+
+  /** @returns {number} Counter that changes whenever the note index changes */
+  static get revision() {
+    return this.#noteIndex.revision;
+  }
 
   /** @type {boolean} Whether the index has been built */
   static #initialized = false;
@@ -538,15 +566,17 @@ export default class NoteManager {
    * @param {number} month  Month (0-indexed)
    * @param {number} dayOfMonth  Day of month (0-indexed)
    * @param {string} [calendarId]  Optional calendar ID filter (defaults to active calendar)
+   * @param {Function} [filter]  Optional stub test applied before the date match
    * @returns {object[]}  Array of note stubs
    */
-  static getNotesForDate(year, month, dayOfMonth, calendarId = null) {
+  static getNotesForDate(year, month, dayOfMonth, calendarId = null, filter = null) {
     const targetDate = { year, month, dayOfMonth };
     const matchingNotes = [];
     const targetCalendarId = calendarId || CalendarManager.getActiveCalendar()?.metadata?.id;
     for (const stub of this.#noteIndex.values()) {
       if (!stub.visible) continue;
       if (targetCalendarId && stub.calendarId !== targetCalendarId) continue;
+      if (filter && !filter(stub)) continue;
       if (this.#matchesDate(stub, targetDate)) matchingNotes.push(stub);
     }
     const minutesPerHour = CalendarManager.getActiveCalendar()?.days?.minutesPerHour ?? 60;

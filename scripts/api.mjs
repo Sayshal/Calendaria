@@ -72,6 +72,7 @@ import {
   DEFAULT_FORMAT_PRESETS,
   PRESET_FORMATTERS,
   SearchManager,
+  bindDatePickerDays,
   canAddNotes,
   canChangeActiveCalendar,
   canChangeDateTime,
@@ -80,6 +81,7 @@ import {
   formatCustom,
   getAvailableTokens,
   getConvergencesInRange,
+  getDatePickerDayCount,
   getEclipseAtDate,
   getEclipsesInRange,
   getMoonPhasePosition,
@@ -1266,15 +1268,13 @@ export const CalendariaAPI = {
   async showDatePicker(options = {}) {
     const calendar = CalendarManager.getActiveCalendar();
     if (!calendar) return null;
-    const yearZero = calendar.years?.yearZero ?? 0;
     const current = options.date ?? this.getCurrentDateTime();
-    const currentYear = current.year - yearZero;
     const currentMonth = (current.month ?? 1) - 1;
     const currentDay = current.day ?? 1;
     const currentHour = current.hour ?? 12;
     const currentMinute = current.minute ?? 0;
     const isMonthless = calendar.isMonthless ?? false;
-    const maxDays = isMonthless ? (calendar.getDaysInYear?.(currentYear) ?? 365) : (calendar.getDaysInMonth?.(currentMonth, currentYear) ?? 30);
+    const maxDays = getDatePickerDayCount(calendar, current.year, currentMonth);
     const showTime = options.showTime ?? false;
     const hoursPerDay = calendar.days?.hoursPerDay ?? 24;
     const minutesPerHour = calendar.days?.minutesPerHour ?? 60;
@@ -1307,20 +1307,7 @@ export const CalendariaAPI = {
           return selected;
         }
       },
-      render: (_event, dialog) => {
-        if (isMonthless) return;
-        const html = dialog.element;
-        const monthSelect = html.querySelector('#month-select');
-        const daySelect = html.querySelector('#day-select');
-        if (!monthSelect || !daySelect) return;
-        monthSelect.addEventListener('change', () => {
-          const selectedMonth = parseInt(monthSelect.value);
-          const daysInSelectedMonth = calendar.monthsArray[selectedMonth]?.days || 30;
-          daySelect.innerHTML = Array.from({ length: daysInSelectedMonth }, (_, i) => i + 1)
-            .map((d) => `<option value="${d}">${d}</option>`)
-            .join('');
-        });
-      },
+      render: (_event, dialog) => bindDatePickerDays(dialog.element, calendar),
       rejectClose: false,
       classes: ['calendaria']
     };
