@@ -1,10 +1,40 @@
 ## New Features
 
-- Added a Disable All Automation button to the Calendaria tab of Scene Config that sets the darkness, weather darkness, moon illumination, weather ambience, time of day ambience and Weather FX controls to off and checks Disable Weather Sound, applied when the scene is saved
-- Added a Use Global Setting button to the Calendaria tab of Scene Config that resets those same controls to the global setting and unchecks Disable Weather Sound, applied when the scene is saved
+- Added a Weekday Occurrence note condition that counts occurrences of a date's weekday
+- Added an Item Piles integration that offers note categories as selectable merchant holidays, which needs an Item Piles update that is not yet released
+- Added Detach Window and Re-attach Window entries to the context menu of every widget, including a new right-click menu on the Note Viewer search bar
+- Context menus, the Open submenu and the moon picker open in the window the widget lives in
+- Detached widgets open in a titled browser window sized to fit, and the Sun Dial and Stopwatch can still be resized and the Sun Dial handle dragged there
+- Item Piles dates are converted to display years using the calendar's year zero before notes are looked up
+- Item Piles merchant holidays are active when a note with that category falls in the queried time range on the active calendar
+- Notes hidden from the current user count toward Item Piles merchant holidays
+- Widget dragging and docked repositioning are disabled while a widget is detached, and its saved docked position is kept
 
 ## Bug Fixes
 
-- Saving Scene Config no longer clears a scene's No Zone climate setting, and Climate Zone Override now offers a No Zone option
-- The Calendar HUD now restores above the macro bar's current position instead of a stale saved position
-- The Calendar HUD, Mini Calendar, Time Keeper, Stopwatch and Sun Dial now stay attached when docked above the macro bar while it slides aside for chat notifications
+- A month's Starts On weekday can now be set while a week cycle is active, and the list offers only weekdays present in the cycle
+- All-day recurring note reminders no longer fire twice
+- BigCal week navigation now steps correctly across intercalary months and non-weekday days
+- BigCal, MiniCal and approximate dates now show the correct season on calendars with a non-zero year zero
+- Custom per-month weekday keys are now kept on save, and month start weekdays, the first weekday and week cycle rows are repaired when a weekday is added, removed or reordered
+- Date formats now drop separators around empty tokens
+- Daylight length now falls back to the calendar's real year length instead of 365 days
+- Fixed the inverse week number on monthless calendars
+- Fixed the season shown on a leap day at the end of a season's last month
+- Intercalary days and non-weekday festival days no longer report a weekday
+- Intercalary months now render as a plain day grid in month views under a week cycle
+- Months set to Auto now continue the weekday sequence from the previous fixed-start month instead of from the epoch
+- Nth and last weekday of month conditions now count correctly under a week cycle and skip days without a weekday
+- Recurring notes now trigger on every occurrence instead of only on their first start date
+- Reset Weekdays now applies under a week cycle
+- Right-clicking a widget while its menu is open no longer throws an error
+- The BigCal week number now follows the week cycle
+- The BigCal week view now finds its week start without counting intercalary and non-weekday festival days
+- The calendar editor now blocks saving a calendar whose months have no days, and time conversion no longer hangs on a zero-length year
+- The date pickers in the note sheet, the Set Date dialog and the API date picker now show the correct day count for leap years and monthless calendars, and refresh when the year changes
+- The fortnightly and every-other-weekday presets and imported every-N-weeks notes now use Weekday Occurrence instead of total week count
+- Weekday presets now list only weekdays present in the week cycle
+
+## Changes
+
+- Date format tokens are now resolved lazily, and weekday, week cycle and festival lookups are cached or computed arithmetically, which speeds up calendar rendering
