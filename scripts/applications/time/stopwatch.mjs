@@ -3,11 +3,13 @@ import { TimeClock } from '../../time/_module.mjs';
 import {
   CalendariaSocket,
   DEFAULT_FORMAT_PRESETS,
+  buildDetachMenuItems,
   buildOpenAppsMenuItem,
   canViewStopwatch,
   checkStickyZones,
   cleanupSnapIndicator,
   finalizeDrag,
+  fitDetachedWindow,
   formatDuration,
   formatGameDuration,
   getDisplayFormat,
@@ -101,7 +103,7 @@ export class Stopwatch extends HandlebarsApplicationMixin(ApplicationV2) {
     id: 'calendaria-stopwatch',
     classes: ['calendaria', 'stopwatch'],
     position: { width: 'auto', height: 'auto', zIndex: 100 },
-    window: { frame: false, positioned: true },
+    window: { frame: false, positioned: true, title: 'CALENDARIA.Common.StopWatch' },
     actions: {
       start: Stopwatch.#onStart,
       pause: Stopwatch.#onPause,
@@ -985,7 +987,7 @@ export class Stopwatch extends HandlebarsApplicationMixin(ApplicationV2) {
    * Reposition the stopwatch after viewport resize.
    */
   #onViewportResize() {
-    if (!this.rendered || !this.element) return;
+    if (!this.rendered || !this.element || this.window.windowId) return;
     if (this.#snappedZoneId && usesDomParenting(this.#snappedZoneId)) return;
     if (this.#snappedZoneId) {
       const rect = this.element.getBoundingClientRect();
@@ -1071,6 +1073,7 @@ export class Stopwatch extends HandlebarsApplicationMixin(ApplicationV2) {
       await this.#savePosition();
     };
     dragHandle.addEventListener('mousedown', (event) => {
+      if (this.window.windowId) return;
       if (this.#stickyPosition) return;
       if (event.target.closest('.sw-btn')) return;
       event.preventDefault();
@@ -1102,17 +1105,19 @@ export class Stopwatch extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!handle) return;
     let startX = 0;
     let startSize = 0;
+    let view = window;
     const onMouseMove = (event) => {
       event.preventDefault();
       const delta = event.clientX - startX;
       const clamped = Math.max(100, Math.min(400, startSize + delta));
       this.element.style.setProperty('--stopwatch-size', `${clamped}px`);
       this.#rebuildDial();
+      fitDetachedWindow(this);
     };
     const onMouseUp = async (event) => {
       event.preventDefault();
-      window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseup', onMouseUp);
+      view.removeEventListener('mousemove', onMouseMove);
+      view.removeEventListener('mouseup', onMouseUp);
       await this.#savePosition();
     };
     handle.addEventListener('mousedown', (event) => {
@@ -1120,8 +1125,9 @@ export class Stopwatch extends HandlebarsApplicationMixin(ApplicationV2) {
       event.stopPropagation();
       startX = event.clientX;
       startSize = this.#getSize();
-      window.addEventListener('mousemove', onMouseMove);
-      window.addEventListener('mouseup', onMouseUp);
+      view = event.view;
+      view.addEventListener('mousemove', onMouseMove);
+      view.addEventListener('mouseup', onMouseUp);
     });
   }
 
@@ -1129,7 +1135,8 @@ export class Stopwatch extends HandlebarsApplicationMixin(ApplicationV2) {
    * Save current position and size to settings.
    */
   async #savePosition() {
-    await game.settings.set(MODULE.ID, SETTINGS.STOPWATCH_POSITION, { left: this.position.left, top: this.position.top, size: this.#getSize(), zoneId: this.#snappedZoneId });
+    const { left, top } = this.window.windowId ? (game.settings.get(MODULE.ID, SETTINGS.STOPWATCH_POSITION) ?? {}) : this.position;
+    await game.settings.set(MODULE.ID, SETTINGS.STOPWATCH_POSITION, { left, top, size: this.#getSize(), zoneId: this.#snappedZoneId });
   }
 
   /**
@@ -1140,7 +1147,7 @@ export class Stopwatch extends HandlebarsApplicationMixin(ApplicationV2) {
     container?.addEventListener('contextmenu', (e) => {
       if (e.target.closest('#context-menu')) return;
       e.preventDefault();
-      document.getElementById('context-menu')?.remove();
+      ui.context?.close({ animate: false });
       const menu = new foundry.applications.ux.ContextMenu.implementation(this.element, '.face', this.#getContextMenuItems(), { fixed: true, jQuery: false });
       menu._onActivate(e);
     });
@@ -1178,6 +1185,7 @@ export class Stopwatch extends HandlebarsApplicationMixin(ApplicationV2) {
       });
     }
     items.push(buildOpenAppsMenuItem());
+    items.push(...buildDetachMenuItems(this));
     items.push({ label: 'ATLAS.Common.Close', icon: '<i class="fas fa-times"></i>', onClick: () => this.close() });
     return items;
   }

@@ -7,6 +7,7 @@ import {
   WOBBLE_CLASS,
   applyWeatherSkyTint,
   attachWidgetListeners,
+  buildDetachMenuItems,
   buildOpenAppsMenuItem,
   canChangeDateTime,
   canChangeWeather,
@@ -117,7 +118,7 @@ export class HUD extends HandlebarsApplicationMixin(ApplicationV2) {
     id: 'calendaria-hud',
     classes: ['calendaria', 'calendaria-hud'],
     position: { width: 'auto', height: 'auto' },
-    window: { frame: false, positioned: true },
+    window: { frame: false, positioned: true, title: 'CALENDARIA.SettingsPanel.Tab.HUD' },
     actions: {
       openSunDial: HUD.#onOpenSunDial,
       openNoteViewer: HUD.#onOpenNoteViewer,
@@ -584,7 +585,7 @@ export class HUD extends HandlebarsApplicationMixin(ApplicationV2) {
     bar?.addEventListener('contextmenu', (e) => {
       if (e.target.closest('#context-menu')) return;
       e.preventDefault();
-      document.getElementById('context-menu')?.remove();
+      ui.context?.close({ animate: false });
       const menu = new foundry.applications.ux.ContextMenu.implementation(this.element, '.bar', this.#getContextMenuItems(), { fixed: true, jQuery: false });
       menu._onActivate(e);
     });
@@ -637,6 +638,7 @@ export class HUD extends HandlebarsApplicationMixin(ApplicationV2) {
       }
     });
     items.push(buildOpenAppsMenuItem());
+    items.push(...buildDetachMenuItems(this));
     if (game.user.isGM || !game.settings.get(MODULE.ID, SETTINGS.FORCE_HUD)) {
       items.push({ label: 'ATLAS.Common.Close', icon: '<i class="fas fa-times"></i>', onClick: () => HUD.hide() });
     }
@@ -866,7 +868,7 @@ export class HUD extends HandlebarsApplicationMixin(ApplicationV2) {
    * Handle viewport resize (fullscreen toggle, window resize).
    */
   #onViewportResize() {
-    if (!this.rendered || !this.element) return;
+    if (!this.rendered || !this.element || this.window.windowId) return;
     if (this.#snappedZoneId && usesDomParenting(this.#snappedZoneId)) return;
     const rect = this.element.getBoundingClientRect();
     const barEl = this.element.querySelector('.bar');
@@ -901,6 +903,7 @@ export class HUD extends HandlebarsApplicationMixin(ApplicationV2) {
     let hasMoved = false;
     const originalMouseDown = drag._onDragMouseDown.bind(drag);
     drag._onDragMouseDown = (event) => {
+      if (this.window.windowId) return;
       if (this.isLocked) return;
       if (event.detail >= 2) return;
       previousZoneId = this.#snappedZoneId;

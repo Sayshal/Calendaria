@@ -76,7 +76,7 @@ export function setVisibleMoons(moons) {
  */
 export function closeMoonPicker() {
   if (moonPickerState.handler) {
-    document.removeEventListener('mousedown', moonPickerState.handler);
+    (moonPickerState.tooltip?.ownerDocument ?? document).removeEventListener('mousedown', moonPickerState.handler);
     moonPickerState.handler = null;
   }
   if (moonPickerState.tooltip) {
@@ -95,12 +95,16 @@ export function closeMoonPicker() {
 export async function showMoonPicker(anchor, moons, currentMoon, onSelect) {
   closeMoonPicker();
   if (!moons?.length) return;
-  const tooltip = document.createElement('div');
+  const {
+    ownerDocument,
+    ownerDocument: { defaultView: view }
+  } = anchor;
+  const tooltip = ownerDocument.createElement('div');
   tooltip.className = 'calendaria calendaria-moon-picker';
   const radialSize = Math.min(250, Math.round(50 * Math.sqrt(moons.length) + 17 * (moons.length - 1)));
   const templateData = { moonCount: moons.length, radialSize, moons: moons.map((m) => ({ ...m, selected: m.moonName === currentMoon })) };
   tooltip.innerHTML = await foundry.applications.handlebars.renderTemplate(TEMPLATES.PARTIALS.MOON_PICKER, templateData);
-  document.body.appendChild(tooltip);
+  ownerDocument.body.appendChild(tooltip);
   moonPickerState.tooltip = tooltip;
   tooltip.querySelectorAll('.radial-item').forEach((item) => {
     item.addEventListener('click', (e) => {
@@ -115,8 +119,8 @@ export async function showMoonPicker(anchor, moons, currentMoon, onSelect) {
   let left = targetRect.left + targetRect.width / 2 - tooltipRect.width / 2;
   let top = targetRect.bottom + 8;
   if (left < 10) left = 10;
-  if (left + tooltipRect.width > window.innerWidth - 10) left = window.innerWidth - tooltipRect.width - 10;
-  if (top + tooltipRect.height > window.innerHeight - 10) top = targetRect.top - tooltipRect.height - 8;
+  if (left + tooltipRect.width > view.innerWidth - 10) left = view.innerWidth - tooltipRect.width - 10;
+  if (top + tooltipRect.height > view.innerHeight - 10) top = targetRect.top - tooltipRect.height - 8;
   top = Math.max(10, top);
   tooltip.style.left = `${left}px`;
   tooltip.style.top = `${top}px`;
@@ -124,7 +128,7 @@ export async function showMoonPicker(anchor, moons, currentMoon, onSelect) {
     moonPickerState.handler = (event) => {
       if (!tooltip.contains(event.target) && !event.target.closest('[data-action="showMoons"], [data-action="moonClick"]')) closeMoonPicker();
     };
-    document.addEventListener('mousedown', moonPickerState.handler);
+    ownerDocument.addEventListener('mousedown', moonPickerState.handler);
   }, 100);
 }
 
@@ -868,7 +872,7 @@ export function setupDayContextMenu(container, selector, calendar, options = {})
       currentItems = itemsGenerator(target);
       ui.context.menuItems = currentItems;
       setTimeout(() => {
-        const menu = document.getElementById('context-menu');
+        const menu = container.ownerDocument.getElementById('context-menu');
         menu?.classList.add('calendaria');
         if (!menu) return;
         const menuItems = menu.querySelectorAll('.context-item');
@@ -916,6 +920,45 @@ export function setupDayContextMenu(container, selector, calendar, options = {})
 }
 
 /**
+ * Size a detached app's browser window to the app.
+ * @param {object} app - Application instance
+ * @param {object} [size] - Fixed width and height to restore on the app
+ */
+export function fitDetachedWindow(app, size = {}) {
+  if (!app.window.windowId) return;
+  const view = app.element.ownerDocument.defaultView;
+  const fixed = ['width', 'height'].filter((key) => Number.isFinite(size[key]));
+  Object.assign(app.element.style, { maxWidth: '', maxHeight: '' });
+  for (const key of fixed) app.element.style[key] = `${size[key]}px`;
+  const { right, bottom } = app.element.getBoundingClientRect();
+  if (fixed.length) view.addEventListener('resize', () => app.setPosition(size), { once: true });
+  view.resizeBy(Math.ceil(right) - view.innerWidth, Math.ceil(bottom) - view.innerHeight);
+}
+
+/**
+ * Detach an app into its own browser window and size that window to the app.
+ * @param {object} app - Application instance
+ */
+async function detachAndFit(app) {
+  const { width, height } = app.position;
+  await app.detachWindow();
+  for (let attempt = 0; attempt < 40 && !app.window.windowId; attempt++) await new Promise((resolve) => setTimeout(resolve, 50));
+  fitDetachedWindow(app, { width, height });
+}
+
+/**
+ * Build the context menu entries that move an app to its own browser window and back.
+ * @param {object} app - Application instance
+ * @returns {object[]} ContextMenuEntry objects
+ */
+export function buildDetachMenuItems(app) {
+  return [
+    { label: 'APPLICATION.ACTIONS.Detach', icon: '<i class="fa-solid fa-arrow-up-right-from-square"></i>', visible: () => app._canDetach(), onClick: () => detachAndFit(app) },
+    { label: 'APPLICATION.ACTIONS.Attach', icon: '<i class="fa-solid fa-arrow-down-to-square"></i>', visible: () => app._canAttach(), onClick: () => app.attachWindow() }
+  ];
+}
+
+/**
  * Build the "Open" context menu entry that spawns a fixed submenu with all 6 apps.
  * @returns {object} A ContextMenuEntry object
  */
@@ -925,6 +968,7 @@ export function buildOpenAppsMenuItem() {
     icon: '<i class="fas fa-arrow-right"></i>',
     onClick: (event) => {
       const parentMenu = ui.context;
+      const { body } = event.target.ownerDocument;
       const anchor = event.target.closest('.context-item')?.getBoundingClientRect();
       // Keep the parent menu open beside the submenu; it closes with the submenu.
       if (parentMenu) {
@@ -941,9 +985,9 @@ export function buildOpenAppsMenuItem() {
         { label: 'CALENDARIA.SettingsPanel.Tab.SunDial', icon: '<i class="fas fa-sun"></i>', onClick: () => SunDial.show(), canView: canViewSunDial },
         { label: 'CALENDARIA.Chronicle.Title', icon: '<i class="fas fa-scroll"></i>', onClick: () => CALENDARIA.apps.Chronicle.show(), canView: canViewChronicle }
       ].filter((item) => item.canView());
-      const subMenu = new ContextMenu(document.body, '.calendaria-open-submenu-no-match', subItems, { fixed: true, jQuery: false, onClose: () => parentMenu?.close() });
+      const subMenu = new ContextMenu(body, '.calendaria-open-submenu-no-match', subItems, { fixed: true, jQuery: false, onClose: () => parentMenu?.close() });
       requestAnimationFrame(async () => {
-        await subMenu.render(document.body, { event: { clientX: anchor?.right ?? event.clientX, clientY: anchor?.top ?? event.clientY } });
+        await subMenu.render(body, { event: { clientX: anchor?.right ?? event.clientX, clientY: anchor?.top ?? event.clientY } });
         ui.context = subMenu;
       });
     }

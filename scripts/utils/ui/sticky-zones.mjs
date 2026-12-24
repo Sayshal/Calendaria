@@ -420,7 +420,7 @@ export function unregisterFromZoneUpdates(app) {
  */
 export function updateZonePositions(zoneId) {
   for (const { app, zoneId: appZoneId } of registeredApps) {
-    if (appZoneId === zoneId && app.rendered) {
+    if (appZoneId === zoneId && app.rendered && !app.window.windowId) {
       const rect = app.element.getBoundingClientRect();
       const pos = getZonePosition(zoneId, rect.width, rect.height);
       if (pos) app.setPosition({ left: pos.left, top: pos.top });

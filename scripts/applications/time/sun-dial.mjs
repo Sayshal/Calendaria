@@ -5,6 +5,7 @@ import { TimeClock } from '../../time/_module.mjs';
 import {
   CalendariaSocket,
   applyWeatherSkyTint,
+  buildDetachMenuItems,
   buildOpenAppsMenuItem,
   canChangeDateTime,
   canViewMoons,
@@ -13,6 +14,7 @@ import {
   cleanupSnapIndicator,
   computeStarAlpha,
   finalizeDrag,
+  fitDetachedWindow,
   formatForLocation,
   getMoonRenderPosition,
   getRestorePosition,
@@ -101,7 +103,7 @@ export class SunDial extends HandlebarsApplicationMixin(ApplicationV2) {
     id: 'calendaria-sun-dial',
     classes: ['calendaria', 'sun-dial'],
     position: { width: 'auto', height: 'auto', zIndex: 100 },
-    window: { frame: false, positioned: true },
+    window: { frame: false, positioned: true, title: 'CALENDARIA.SettingsPanel.Tab.SunDial' },
     actions: {
       toggleClock: SunDial.#onToggleClock,
       addNote: SunDial.#onAddNote,
@@ -184,13 +186,6 @@ export class SunDial extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   /** @override */
-  _insertElement(element) {
-    const existing = document.getElementById(element.id);
-    if (existing) existing.replaceWith(element);
-    else document.body.append(element);
-  }
-
-  /** @override */
   _onRender(context, options) {
     super._onRender(context, options);
     const components = game.time.components;
@@ -218,10 +213,11 @@ export class SunDial extends HandlebarsApplicationMixin(ApplicationV2) {
       this.#boundEscape = (e) => {
         if (e.key === 'Escape') this.close();
       };
-      window.addEventListener('keydown', this.#boundEscape);
+      this.#view.addEventListener('keydown', this.#boundEscape);
     }
     if (this.#closeOnClickOutside && !this.#boundClickOutside) {
       this.#boundClickOutside = (e) => {
+        if (this.window.windowId || e.target.closest('#context-menu')) return;
         if (!this.element.contains(e.target)) this.close();
       };
       document.addEventListener('mousedown', this.#boundClickOutside);
@@ -230,6 +226,40 @@ export class SunDial extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!this.#timeHookId) this.#timeHookId = Hooks.on(HOOKS.WORLD_TIME_UPDATED, () => this.#onTimeUpdated());
     if (!this.#formatsHookId) this.#formatsHookId = Hooks.on(HOOKS.DISPLAY_FORMATS_CHANGED, () => this.#onTimeUpdated());
     if (!this.#clockHookId) this.#clockHookId = Hooks.on(HOOKS.CLOCK_START_STOP, () => this.render());
+  }
+
+  /** @returns {Window} The browser window currently hosting the dial */
+  get #view() {
+    return foundry.applications.detached.windows.get(this.window.windowId)?.window ?? window;
+  }
+
+  /** @override */
+  _onDetach(from, to) {
+    this.#moveGlobalListeners(from.defaultView, to.defaultView);
+  }
+
+  /** @override */
+  _onAttach(from, to) {
+    this.#moveGlobalListeners(from.defaultView, to.defaultView);
+  }
+
+  /**
+   * Move the dial's window-level listeners to the browser window that now hosts it.
+   * @param {Window} from - Previous host window
+   * @param {Window} to - New host window
+   */
+  #moveGlobalListeners(from, to) {
+    const listeners = [
+      ['keydown', this.#boundEscape],
+      ['mousemove', this.#boundMouseMove],
+      ['mouseup', this.#boundMouseUp],
+      ['mousedown', this.#boundRightMouseDown, true]
+    ];
+    for (const [type, handler, capture] of listeners) {
+      if (!handler) continue;
+      from.removeEventListener(type, handler, capture);
+      to.addEventListener(type, handler, capture);
+    }
   }
 
   /** @override */
@@ -257,7 +287,7 @@ export class SunDial extends HandlebarsApplicationMixin(ApplicationV2) {
       this.#clockHookId = null;
     }
     this.#removeDialListeners();
-    if (this.#boundEscape) window.removeEventListener('keydown', this.#boundEscape);
+    if (this.#boundEscape) this.#view.removeEventListener('keydown', this.#boundEscape);
     if (this.#boundClickOutside) document.removeEventListener('mousedown', this.#boundClickOutside);
     this.#boundEscape = null;
     this.#boundClickOutside = null;
@@ -504,9 +534,9 @@ export class SunDial extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** Remove window listeners added by the dial interaction. */
   #removeDialListeners() {
-    if (this.#boundMouseMove) window.removeEventListener('mousemove', this.#boundMouseMove);
-    if (this.#boundMouseUp) window.removeEventListener('mouseup', this.#boundMouseUp);
-    if (this.#boundRightMouseDown) window.removeEventListener('mousedown', this.#boundRightMouseDown, true);
+    if (this.#boundMouseMove) this.#view.removeEventListener('mousemove', this.#boundMouseMove);
+    if (this.#boundMouseUp) this.#view.removeEventListener('mouseup', this.#boundMouseUp);
+    if (this.#boundRightMouseDown) this.#view.removeEventListener('mousedown', this.#boundRightMouseDown, true);
     this.#boundMouseMove = null;
     this.#boundMouseUp = null;
     this.#boundRightMouseDown = null;
@@ -591,12 +621,12 @@ export class SunDial extends HandlebarsApplicationMixin(ApplicationV2) {
       cancelDrag();
     };
     handle.addEventListener('mousedown', onMouseDown);
-    window.addEventListener('mousedown', onRightMouseDown, true);
+    this.#view.addEventListener('mousedown', onRightMouseDown, true);
     this.#boundRightMouseDown = onRightMouseDown;
     this.#boundMouseMove = onMouseMove;
     this.#boundMouseUp = onMouseUp;
-    window.addEventListener('mousemove', onMouseMove);
-    window.addEventListener('mouseup', onMouseUp);
+    this.#view.addEventListener('mousemove', onMouseMove);
+    this.#view.addEventListener('mouseup', onMouseUp);
     const timeInput = this.element.querySelector('.time');
     if (!timeInput) return;
     const applyTimeFromInput = async () => {
@@ -702,7 +732,7 @@ export class SunDial extends HandlebarsApplicationMixin(ApplicationV2) {
     container?.addEventListener('contextmenu', (e) => {
       if (e.target.closest('#context-menu')) return;
       e.preventDefault();
-      document.getElementById('context-menu')?.remove();
+      ui.context?.close({ animate: false });
       const menu = new foundry.applications.ux.ContextMenu.implementation(this.element, '.container', this.#getContextMenuItems(), { fixed: true, jQuery: false });
       menu._onActivate(e);
     });
@@ -746,6 +776,7 @@ export class SunDial extends HandlebarsApplicationMixin(ApplicationV2) {
       });
     }
     items.push(buildOpenAppsMenuItem());
+    items.push(...buildDetachMenuItems(this));
     items.push({ label: 'ATLAS.Common.Close', icon: '<i class="fas fa-times"></i>', onClick: () => this.close() });
     return items;
   }
@@ -818,15 +849,17 @@ export class SunDial extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!handle) return;
     let startX = 0;
     let startSize = 0;
+    let view = window;
     const onMouseMove = (event) => {
       event.preventDefault();
       const delta = event.clientX - startX;
       this.#setSize(startSize + delta);
+      fitDetachedWindow(this);
     };
     const onMouseUp = async (event) => {
       event.preventDefault();
-      window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseup', onMouseUp);
+      view.removeEventListener('mousemove', onMouseMove);
+      view.removeEventListener('mouseup', onMouseUp);
       await this.#savePosition();
     };
     handle.addEventListener('mousedown', (event) => {
@@ -834,8 +867,9 @@ export class SunDial extends HandlebarsApplicationMixin(ApplicationV2) {
       event.stopPropagation();
       startX = event.clientX;
       startSize = this.#getSize();
-      window.addEventListener('mousemove', onMouseMove);
-      window.addEventListener('mouseup', onMouseUp);
+      view = event.view;
+      view.addEventListener('mousemove', onMouseMove);
+      view.addEventListener('mouseup', onMouseUp);
     });
   }
 
@@ -863,7 +897,8 @@ export class SunDial extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** Save current position and size to settings. */
   async #savePosition() {
-    await game.settings.set(MODULE.ID, SETTINGS.SUN_DIAL_POSITION, { left: this.position.left, top: this.position.top, size: this.#getSize(), zoneId: this.#snappedZoneId });
+    const { left, top } = this.window.windowId ? (game.settings.get(MODULE.ID, SETTINGS.SUN_DIAL_POSITION) ?? {}) : this.position;
+    await game.settings.set(MODULE.ID, SETTINGS.SUN_DIAL_POSITION, { left, top, size: this.#getSize(), zoneId: this.#snappedZoneId });
   }
 
   /** Restore saved position from settings. */
@@ -897,7 +932,7 @@ export class SunDial extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** Reposition the dial after the browser viewport is resized. */
   #onViewportResize() {
-    if (!this.rendered || !this.element) return;
+    if (!this.rendered || !this.element || this.window.windowId) return;
     if (this.#snappedZoneId && usesDomParenting(this.#snappedZoneId)) return;
     if (this.#snappedZoneId) {
       const rect = this.element.getBoundingClientRect();
@@ -969,6 +1004,7 @@ export class SunDial extends HandlebarsApplicationMixin(ApplicationV2) {
       await this.#savePosition();
     };
     dragHandle.addEventListener('mousedown', (event) => {
+      if (this.window.windowId) return;
       if (this.#stickyPosition) return;
       if (event.button !== 0) return;
       if (event.target.closest('.handle') || event.target.closest('.time') || event.target.closest('.resize-handle')) return;

@@ -20,6 +20,7 @@ import {
   CalendariaSocket,
   attachWidgetListeners,
   buildCycleMonthPlan,
+  buildDetachMenuItems,
   buildOpenAppsMenuItem,
   buildWeatherLookup,
   buildWeatherPillData,
@@ -113,7 +114,7 @@ export class BigCal extends HandlebarsApplicationMixin(ApplicationV2) {
     id: 'calendaria-big-cal',
     classes: ['calendaria', 'big-cal'],
     tag: 'div',
-    window: { frame: false, positioned: true },
+    window: { frame: false, positioned: true, title: 'CALENDARIA.Common.BigCal' },
     actions: {
       navigate: BigCal._onNavigate,
       today: BigCal._onToday,
@@ -1512,6 +1513,7 @@ export class BigCal extends HandlebarsApplicationMixin(ApplicationV2) {
         }
       });
     }
+    items.push(...buildDetachMenuItems(this));
     items.push({ label: 'ATLAS.Common.Close', icon: '<i class="fas fa-times"></i>', onClick: () => this.close() });
     return items;
   }
@@ -1520,7 +1522,7 @@ export class BigCal extends HandlebarsApplicationMixin(ApplicationV2) {
   async _onFirstRender(context, options) {
     await super._onFirstRender(context, options);
     this._adjustSizeForView();
-    this._resizeHandler = () => this._adjustSizeForView();
+    this._resizeHandler = () => !this.window.windowId && this._adjustSizeForView();
     window.addEventListener('resize', this._resizeHandler);
     const saved = game.settings.get(MODULE.ID, SETTINGS.CALENDAR_POSITION);
     if (saved?.left != null && saved?.top != null) {
@@ -1545,7 +1547,7 @@ export class BigCal extends HandlebarsApplicationMixin(ApplicationV2) {
     new foundry.applications.ux.ContextMenu.implementation(this.element, '.calendar-header', this.#getContextMenuItems(), {
       fixed: true,
       jQuery: false,
-      onOpen: () => document.getElementById('context-menu')?.classList.add('calendaria')
+      classes: ['calendaria']
     });
     this.#enableDragging();
     this._hooks = [];
@@ -1597,6 +1599,7 @@ export class BigCal extends HandlebarsApplicationMixin(ApplicationV2) {
     const drag = new foundry.applications.ux.Draggable.implementation(this, this.element, dragHandle, false);
     const originalMouseDown = drag._onDragMouseDown.bind(drag);
     drag._onDragMouseDown = (event) => {
+      if (this.window.windowId) return;
       if (event.target.closest('button, a, input, select, [data-action]')) return;
       originalMouseDown(event);
     };
@@ -1649,10 +1652,6 @@ export class BigCal extends HandlebarsApplicationMixin(ApplicationV2) {
     if (this._resizeHandler) {
       window.removeEventListener('resize', this._resizeHandler);
       this._resizeHandler = null;
-    }
-    if (this._clickOutsideHandler) {
-      document.removeEventListener('mousedown', this._clickOutsideHandler);
-      this._clickOutsideHandler = null;
     }
     await super._onClose(options);
   }

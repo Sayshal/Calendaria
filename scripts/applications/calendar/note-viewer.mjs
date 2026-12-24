@@ -1,7 +1,7 @@
 import { CalendarManager } from '../../calendar/_module.mjs';
 import { DISPLAY_STYLES, HOOKS, MODULE, NOTE_VISIBILITY, SETTINGS, TEMPLATES } from '../../constants.mjs';
 import { NoteManager, compareDates, filterNotes, formatNoteDate, getAllPresets, getAvailableAuthors, getCurrentDate } from '../../notes/_module.mjs';
-import { canAddNotes, canDeleteNote } from '../../utils/_module.mjs';
+import { buildDetachMenuItems, canAddNotes, canDeleteNote } from '../../utils/_module.mjs';
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 const ContextMenu = foundry.applications.ux.ContextMenu.implementation;
@@ -72,7 +72,7 @@ export class NoteViewer extends HandlebarsApplicationMixin(ApplicationV2) {
     id: 'calendaria-note-viewer',
     classes: ['calendaria', 'note-viewer'],
     tag: 'div',
-    window: { frame: false, positioned: true },
+    window: { frame: false, positioned: true, title: 'CALENDARIA.NoteViewer.Title' },
     position: { width: 720, height: 600 },
     actions: {
       clearFilters: NoteViewer.#onClearFilters,
@@ -211,6 +211,7 @@ export class NoteViewer extends HandlebarsApplicationMixin(ApplicationV2) {
     if (options.isFirstRender) {
       this.#centerPosition();
       this.#registerHooks();
+      new ContextMenu(this.element, '.note-viewer-search', buildDetachMenuItems(this), { fixed: true, jQuery: false });
       if (this._initialTodayScroll) {
         this._initialTodayScroll = false;
         if (this._todayIndex >= 0) requestAnimationFrame(() => this.element?.querySelector('.note-viewer-today')?.scrollIntoView({ block: 'start' }));
@@ -367,6 +368,7 @@ export class NoteViewer extends HandlebarsApplicationMixin(ApplicationV2) {
     const drag = new foundry.applications.ux.Draggable.implementation(this, this.element, dragHandle, false);
     const originalMouseDown = drag._onDragMouseDown.bind(drag);
     drag._onDragMouseDown = (event) => {
+      if (this.window.windowId) return;
       if (event.target.closest('button, a, input, select, [data-action]')) return;
       originalMouseDown(event);
     };

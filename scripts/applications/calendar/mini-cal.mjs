@@ -18,6 +18,7 @@ import {
   CalendariaSocket,
   attachWidgetListeners,
   buildCycleMonthPlan,
+  buildDetachMenuItems,
   buildOpenAppsMenuItem,
   buildWeatherLookup,
   buildWeatherPillData,
@@ -158,7 +159,7 @@ export class MiniCal extends HandlebarsApplicationMixin(ApplicationV2) {
     id: 'calendaria-mini-cal',
     classes: ['calendaria', 'mini-cal'],
     position: { width: 'auto', height: 'auto' },
-    window: { frame: false, positioned: true },
+    window: { frame: false, positioned: true, title: 'CALENDARIA.Common.MiniCal' },
     actions: {
       navigate: MiniCal._onNavigate,
       today: MiniCal._onToday,
@@ -992,11 +993,11 @@ export class MiniCal extends HandlebarsApplicationMixin(ApplicationV2) {
     container?.addEventListener('contextmenu', (e) => {
       if (e.target.closest('#context-menu, .minical-day')) return;
       e.preventDefault();
-      document.getElementById('context-menu')?.remove();
+      ui.context?.close({ animate: false });
       const menu = new ctxMenu(this.element, '.minical-container', this.#getContextMenuItems(), {
         fixed: true,
         jQuery: false,
-        onOpen: () => document.getElementById('context-menu')?.classList.add('calendaria')
+        classes: ['calendaria']
       });
       menu._onActivate(e);
     });
@@ -1113,7 +1114,7 @@ export class MiniCal extends HandlebarsApplicationMixin(ApplicationV2) {
     new ctxMenu(this.element, '.minical-container', [{ label: 'ATLAS.Common.Close', icon: '<i class="fas fa-times"></i>', onClick: () => MiniCal.hide() }], {
       fixed: true,
       jQuery: false,
-      onOpen: () => document.getElementById('context-menu')?.classList.add('calendaria')
+      classes: ['calendaria']
     });
   }
 
@@ -1217,7 +1218,7 @@ export class MiniCal extends HandlebarsApplicationMixin(ApplicationV2) {
    * Handle viewport resize — restore from saved position then clamp.
    */
   #onViewportResize() {
-    if (!this.rendered || !this.element) return;
+    if (!this.rendered || !this.element || this.window.windowId) return;
     if (this.#snappedZoneId && usesDomParenting(this.#snappedZoneId)) return;
     if (this.#snappedZoneId) {
       const rect = this.element.getBoundingClientRect();
@@ -1320,6 +1321,7 @@ export class MiniCal extends HandlebarsApplicationMixin(ApplicationV2) {
       onClick: () => this._toggleStickyPosition()
     });
     items.push(buildOpenAppsMenuItem());
+    items.push(...buildDetachMenuItems(this));
     items.push({ label: 'ATLAS.Common.Close', icon: '<i class="fas fa-times"></i>', onClick: () => MiniCal.hide() });
     return items;
   }
@@ -1350,6 +1352,7 @@ export class MiniCal extends HandlebarsApplicationMixin(ApplicationV2) {
     let previousZoneId = null;
     const originalMouseDown = drag._onDragMouseDown.bind(drag);
     drag._onDragMouseDown = (event) => {
+      if (this.window.windowId) return;
       if (this.#stickyPosition) return;
       if (event.target.closest('button, a, input, select, [data-action], .time-toggle')) return;
       previousZoneId = this.#snappedZoneId;

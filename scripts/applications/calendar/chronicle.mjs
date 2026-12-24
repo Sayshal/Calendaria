@@ -3,6 +3,7 @@ import { HOOKS, MODULE, SETTINGS, SOCKET_TYPES, TEMPLATES } from '../../constant
 import { NoteManager, addDays, getPresetDefinition } from '../../notes/_module.mjs';
 import {
   CalendariaSocket,
+  buildDetachMenuItems,
   buildOpenAppsMenuItem,
   buildScrollEntries,
   canAddNotes,
@@ -51,7 +52,7 @@ export class Chronicle extends HandlebarsApplicationMixin(ApplicationV2) {
     id: 'calendaria-chronicle',
     classes: ['calendaria', 'chronicle'],
     tag: 'div',
-    window: { frame: false, positioned: true },
+    window: { frame: false, positioned: true, title: 'CALENDARIA.Chronicle.Title' },
     position: { width: 480, height: 700 },
     actions: {
       today: Chronicle.#onToday,
@@ -418,7 +419,7 @@ export class Chronicle extends HandlebarsApplicationMixin(ApplicationV2) {
     const closeMenu = () => {
       menu.hidden = true;
       toggle.setAttribute('aria-expanded', 'false');
-      document.removeEventListener('mousedown', this[handlerKey], true);
+      menu.ownerDocument.removeEventListener('mousedown', this[handlerKey], true);
     };
     const openMenu = () => {
       menu.hidden = false;
@@ -426,7 +427,7 @@ export class Chronicle extends HandlebarsApplicationMixin(ApplicationV2) {
       this[handlerKey] = (ev) => {
         if (!menu.contains(ev.target) && !toggle.contains(ev.target)) closeMenu();
       };
-      document.addEventListener('mousedown', this[handlerKey], true);
+      menu.ownerDocument.addEventListener('mousedown', this[handlerKey], true);
     };
     toggle.addEventListener('click', (event) => {
       event.preventDefault();
@@ -454,7 +455,7 @@ export class Chronicle extends HandlebarsApplicationMixin(ApplicationV2) {
     new foundry.applications.ux.ContextMenu.implementation(this.element, '.scroll-toolbar', this.#getContextMenuItems(), {
       fixed: true,
       jQuery: false,
-      onOpen: () => document.getElementById('context-menu')?.classList.add('calendaria')
+      classes: ['calendaria']
     });
   }
 
@@ -488,6 +489,7 @@ export class Chronicle extends HandlebarsApplicationMixin(ApplicationV2) {
         }
       });
     }
+    items.push(...buildDetachMenuItems(this));
     items.push({ label: 'ATLAS.Common.Close', icon: '<i class="fas fa-times"></i>', onClick: () => this.close() });
     return items;
   }
@@ -499,6 +501,7 @@ export class Chronicle extends HandlebarsApplicationMixin(ApplicationV2) {
     const drag = new foundry.applications.ux.Draggable.implementation(this, this.element, dragHandle, false);
     const originalMouseDown = drag._onDragMouseDown.bind(drag);
     drag._onDragMouseDown = (event) => {
+      if (this.window.windowId) return;
       if (event.target.closest('button, a, input, select, [data-action]')) return;
       originalMouseDown(event);
     };

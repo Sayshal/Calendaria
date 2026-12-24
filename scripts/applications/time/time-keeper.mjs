@@ -3,6 +3,7 @@ import { HOOKS, MODULE, SETTINGS, SOCKET_TYPES, TEMPLATES } from '../../constant
 import { TimeClock, getTimeIncrements } from '../../time/_module.mjs';
 import {
   CalendariaSocket,
+  buildDetachMenuItems,
   buildOpenAppsMenuItem,
   canChangeDateTime,
   canViewTimeKeeper,
@@ -65,7 +66,7 @@ export class TimeKeeper extends HandlebarsApplicationMixin(ApplicationV2) {
     id: 'calendaria-timekeeper',
     classes: ['calendaria', 'time-keeper'],
     position: { width: 200, height: 'auto', zIndex: 100 },
-    window: { frame: false, positioned: true },
+    window: { frame: false, positioned: true, title: 'CALENDARIA.Common.TimeKeeper' },
     actions: {
       dec2: TimeKeeper.#onDec2,
       dec1: TimeKeeper.#onDec1,
@@ -160,7 +161,7 @@ export class TimeKeeper extends HandlebarsApplicationMixin(ApplicationV2) {
     container?.addEventListener('contextmenu', (e) => {
       if (e.target.closest('#context-menu')) return;
       e.preventDefault();
-      document.getElementById('context-menu')?.remove();
+      ui.context?.close({ animate: false });
       const menu = new foundry.applications.ux.ContextMenu.implementation(this.element, '.content', this.#getContextMenuItems(), { fixed: true, jQuery: false });
       menu._onActivate(e);
     });
@@ -197,7 +198,7 @@ export class TimeKeeper extends HandlebarsApplicationMixin(ApplicationV2) {
    * Handle viewport resize — restore from saved position then clamp.
    */
   #onViewportResize() {
-    if (!this.rendered || !this.element) return;
+    if (!this.rendered || !this.element || this.window.windowId) return;
     if (this.#snappedZoneId && usesDomParenting(this.#snappedZoneId)) return;
     if (this.#snappedZoneId) {
       const rect = this.element.getBoundingClientRect();
@@ -238,6 +239,7 @@ export class TimeKeeper extends HandlebarsApplicationMixin(ApplicationV2) {
     let previousZoneId = null;
     const originalMouseDown = drag._onDragMouseDown.bind(drag);
     drag._onDragMouseDown = (event) => {
+      if (this.window.windowId) return;
       if (this.#stickyPosition) return;
       previousZoneId = this.#snappedZoneId;
       if (previousZoneId && usesDomParenting(previousZoneId)) {
@@ -374,6 +376,7 @@ export class TimeKeeper extends HandlebarsApplicationMixin(ApplicationV2) {
       onClick: () => this._toggleStickyTray()
     });
     items.push(buildOpenAppsMenuItem());
+    items.push(...buildDetachMenuItems(this));
     items.push({ label: 'ATLAS.Common.Close', icon: '<i class="fas fa-times"></i>', onClick: () => this.close() });
     return items;
   }
