@@ -1,3 +1,4 @@
+import { CalendarManager } from '../calendar/_module.mjs';
 import { getAllPresets, NoteManager } from '../notes/_module.mjs';
 
 /**
@@ -12,17 +13,15 @@ export function onItemPilesGetHolidays(holidays) {
 }
 
 /**
- * Report note categories that occur within an Item Piles time range. The query's
- * startDate/endDate are Foundry TimeComponents, whose 0-based month and dayOfMonth
- * match Calendaria's internal note dates directly.
+ * Report note categories that occur within an Item Piles time range.
  * @param {object} query - Item Piles query with { startDate, endDate } time components
  * @param {Set<string>} active - Active holiday ids the hook collects
  * @returns {void}
  */
 export function onItemPilesGetActiveHolidays(query, active) {
-  const start = { year: query.startDate.year, month: query.startDate.month, dayOfMonth: query.startDate.dayOfMonth };
-  const end = { year: query.endDate.year, month: query.endDate.month, dayOfMonth: query.endDate.dayOfMonth };
-  for (const note of NoteManager.getNotesInRange(start, end)) {
+  const yearZero = CalendarManager.getActiveCalendar()?.years?.yearZero ?? 0;
+  const toNoteDate = ({ year, month, dayOfMonth }) => ({ year: year + yearZero, month, dayOfMonth });
+  for (const note of NoteManager.getNotesInRange(toNoteDate(query.startDate), toNoteDate(query.endDate), null, true)) {
     for (const category of note.flagData.categories ?? []) active.add(category);
   }
 }

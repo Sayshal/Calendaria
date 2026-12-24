@@ -563,13 +563,14 @@ export default class NoteManager {
    * @param {object} startDate  Range start date
    * @param {object} endDate  Range end date
    * @param {string} [calendarId]  Optional calendar ID filter (defaults to active calendar)
+   * @param {boolean} [includeHidden]  Include notes the current user cannot see
    * @returns {object[]}  Array of note stubs
    */
-  static getNotesInRange(startDate, endDate, calendarId = null) {
+  static getNotesInRange(startDate, endDate, calendarId = null, includeHidden = false) {
     const matchingNotes = [];
     const targetCalendarId = calendarId || CalendarManager.getActiveCalendar()?.metadata?.id;
     for (const stub of this.#noteIndex.values()) {
-      if (!stub.visible) continue;
+      if (!stub.visible && !includeHidden) continue;
       if (targetCalendarId && stub.calendarId !== targetCalendarId) continue;
       const noteStart = stub.flagData.startDate;
       const noteEnd = stub.flagData.endDate;
