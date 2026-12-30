@@ -1848,7 +1848,7 @@ export default class CalendariaCalendar extends foundry.data.CalendarData {
   get weekCycle() {
     const cycleSource = this.weeks?.cycle;
     const daySource = this._source.days?.values;
-    if (this.__weekCycle?.cycleSource !== cycleSource || this.__weekCycle.daySource !== daySource) this.__weekCycle = { cycleSource, daySource, rows: this._normalizeWeekCycle() };
+    if (!this.__weekCycle || this.__weekCycle.cycleSource !== cycleSource || this.__weekCycle.daySource !== daySource) this.__weekCycle = { cycleSource, daySource, rows: this._normalizeWeekCycle() };
     return this.__weekCycle.rows;
   }
 

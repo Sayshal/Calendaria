@@ -116,6 +116,7 @@ Hooks.once('ready', async () => {
   await CalendarManager.initialize();
   await runAllMigrations();
   await NoteManager.initialize();
+  if (game.settings.get(MODULE.ID, SETTINGS.CHAT_TIMESTAMP_MODE) !== 'disabled') ui.chat?.updateTimestamps();
   await recoverOrphanedPresets();
   if (ATLAS.isPrimaryGM) {
     const activeCalendar = CalendarManager.getActiveCalendar();

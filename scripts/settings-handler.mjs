@@ -4,7 +4,7 @@ import { MODULE, SETTINGS } from './constants.mjs';
 import { syncWeatherToScene } from './integrations/fxmaster.mjs';
 import { invalidatePresetCache } from './notes/_module.mjs';
 import { refreshEnvironmentLighting } from './time/darkness.mjs';
-import { hideDebugZones, showDebugZones } from './utils/_module.mjs';
+import { hideDebugZones, refreshChatTimestamps, showDebugZones } from './utils/_module.mjs';
 import { invalidateCache as invalidateFogCache } from './utils/fog-of-war.mjs';
 import { FRAMEWORK_INITIAL_DISPLAY_FORMATS } from './utils/formatting/format-utils.mjs';
 import { refreshWeatherSound } from './weather/weather-sound.mjs';
@@ -1125,7 +1125,8 @@ export default class CalendariaSettings {
         type: new StringField({
           choices: { disabled: 'ATLAS.Common.Disabled', replace: 'CALENDARIA.Settings.ChatTimestampMode.Replace', augment: 'CALENDARIA.Settings.ChatTimestampMode.Augment' },
           initial: 'disabled'
-        })
+        }),
+        onChange: () => refreshChatTimestamps()
       },
       [SETTINGS.ENRICHER_CLICK_TARGET]: {
         name: 'CALENDARIA.Settings.EnricherClickTarget.Name',

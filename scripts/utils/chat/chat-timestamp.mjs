@@ -5,6 +5,12 @@ import { formatForLocation, hasMoonIconMarkers, renderMoonIcons } from '../forma
 
 const ChatLog = foundry.applications.sidebar.tabs.ChatLog;
 
+/** Detached element for comparing moon icon markup as the browser serializes it */
+const iconTemplate = document.createElement('template');
+
+/** @type {WeakMap<ChatMessage, {minutes: number, text: string}>} Relative time last formatted for a message */
+const relativeTimes = new WeakMap();
+
 /**
  * Get the calendar timestamp banner for a chat message, creating it if missing.
  * @param {HTMLElement} li - The chat message <li> element
@@ -21,13 +27,61 @@ function getOrCreateBanner(li) {
 }
 
 /**
- * Write a formatted date into a banner element, rendering moon icons when present.
- * @param {HTMLElement} banner - The banner element
+ * Write text into an element only when it differs, since any write makes the browser restyle the chat log.
+ * @param {HTMLElement} element - The element to update
+ * @param {string} text - The text to show
+ */
+function setText(element, text) {
+  if (element.childElementCount || element.textContent !== text) element.textContent = text;
+}
+
+/**
+ * Write a formatted date into an element when it differs, rendering moon icons when present.
+ * @param {HTMLElement} element - The element to update
  * @param {string} formattedDate - Pre-formatted date string, possibly containing moon icon markers
  */
-function setBannerContent(banner, formattedDate) {
-  if (hasMoonIconMarkers(formattedDate)) banner.innerHTML = renderMoonIcons(formattedDate);
-  else banner.textContent = formattedDate;
+function setDateContent(element, formattedDate) {
+  if (!hasMoonIconMarkers(formattedDate)) {
+    setText(element, formattedDate);
+    return;
+  }
+  iconTemplate.innerHTML = renderMoonIcons(formattedDate);
+  if (element.innerHTML !== iconTemplate.innerHTML) element.innerHTML = iconTemplate.innerHTML;
+}
+
+/**
+ * Get the relative time of a message, formatting it again only once its age in minutes changes.
+ * @param {ChatMessage} message - The chat message
+ * @returns {string} Relative time, such as "5m ago"
+ */
+function getRelativeTime(message) {
+  const minutes = Math.floor((Date.now() - message.timestamp) / 60000);
+  const last = relativeTimes.get(message);
+  if (minutes > 0 && last?.minutes === minutes) return last.text;
+  const text = foundry.utils.timeSince(message.timestamp);
+  relativeTimes.set(message, { minutes, text });
+  return text;
+}
+
+/**
+ * Write the date and relative time of a rendered message for the given mode.
+ * @param {HTMLElement} li - The chat message <li> element
+ * @param {ChatMessage} message - The chat message
+ * @param {string} mode - Timestamp mode, either replace or augment
+ * @param {string} [formattedDate] - Formatted world date, empty when the message has none
+ */
+function applyTimestamp(li, message, mode, formattedDate) {
+  const stamp = li.querySelector('.message-timestamp');
+  if (!stamp) return;
+  const relativeTime = getRelativeTime(message);
+  if (formattedDate && mode === 'replace') {
+    setDateContent(stamp, formattedDate);
+    if (message.timestamp && stamp.dataset.tooltip !== relativeTime) stamp.dataset.tooltip = relativeTime;
+    return;
+  }
+  setText(stamp, relativeTime);
+  if (formattedDate) setDateContent(getOrCreateBanner(li), formattedDate);
+  else li.querySelector('.cal-timestamp-banner')?.remove();
 }
 
 /**
@@ -53,18 +107,9 @@ export function onPreCreateChatMessage(message, _data, _options, _userId) {
 export function onRenderChatMessageHTML(message, html, _context) {
   const mode = game.settings.get(MODULE.ID, SETTINGS.CHAT_TIMESTAMP_MODE);
   if (mode === 'disabled') return;
-  const flags = message.flags?.[MODULE.ID];
-  if (!flags?.worldTime) return;
-  const timestampEl = html.querySelector('.message-timestamp');
-  if (!timestampEl) return;
-  const formattedDate = formatWorldTime(flags.worldTime);
-  if (!formattedDate) return;
-  if (mode === 'replace') {
-    if (hasMoonIconMarkers(formattedDate)) timestampEl.innerHTML = renderMoonIcons(formattedDate);
-    else timestampEl.textContent = formattedDate;
-  } else if (mode === 'augment') {
-    setBannerContent(getOrCreateBanner(html), formattedDate);
-  }
+  const worldTime = message.flags?.[MODULE.ID]?.worldTime;
+  if (worldTime === undefined) return;
+  applyTimestamp(html, message, mode, formatWorldTime(worldTime));
 }
 
 /**
@@ -79,27 +124,23 @@ export function overrideChatLogTimestamps() {
     for (const li of document.querySelectorAll('.chat-message[data-message-id]')) {
       const message = game.messages.get(li.dataset.messageId);
       if (!message?.timestamp) continue;
-      const stamp = li.querySelector('.message-timestamp');
-      if (!stamp) continue;
-      const flags = message.flags?.[MODULE.ID];
-      if (flags?.worldTime !== undefined) {
-        if (!formatted.has(flags.worldTime)) formatted.set(flags.worldTime, formatWorldTime(flags.worldTime));
-        const formattedDate = formatted.get(flags.worldTime);
-        if (formattedDate) {
-          if (mode === 'replace') {
-            if (hasMoonIconMarkers(formattedDate)) stamp.innerHTML = renderMoonIcons(formattedDate);
-            else stamp.textContent = formattedDate;
-            stamp.dataset.tooltip = foundry.utils.timeSince(message.timestamp);
-          } else if (mode === 'augment') {
-            stamp.textContent = foundry.utils.timeSince(message.timestamp);
-            setBannerContent(getOrCreateBanner(li), formattedDate);
-          }
-        }
-      } else {
-        stamp.textContent = foundry.utils.timeSince(message.timestamp);
-      }
+      const worldTime = message.flags?.[MODULE.ID]?.worldTime;
+      if (worldTime !== undefined && !formatted.has(worldTime)) formatted.set(worldTime, formatWorldTime(worldTime));
+      applyTimestamp(li, message, mode, formatted.get(worldTime));
     }
   };
+}
+
+/**
+ * Remove the module's timestamps from rendered messages and write them again for the current mode.
+ */
+export function refreshChatTimestamps() {
+  for (const banner of document.querySelectorAll('.cal-timestamp-banner')) banner.remove();
+  for (const li of document.querySelectorAll('.chat-message[data-message-id]')) {
+    if (game.messages.get(li.dataset.messageId)?.flags?.[MODULE.ID]?.worldTime === undefined) continue;
+    li.querySelector('.message-timestamp')?.removeAttribute('data-tooltip');
+  }
+  ui.chat?.updateTimestamps();
 }
 
 /**
