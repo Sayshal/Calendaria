@@ -1,9 +1,3 @@
-## New Features
-
-- Added a Weekday Occurrence note condition
-- Added an Item Piles integration that offers note categories as merchant holidays, which needs an Item Piles update that is not yet released
-- Added Detach Window and Re-attach Window to every widget's context menu
-
 ## Bug Fixes
 
-- 22 bugs squashed
+- 4 bugs squashed
