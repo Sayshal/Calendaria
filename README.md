@@ -30,7 +30,7 @@ A walkthrough of most major features, graciously created by the BaileyWiki team.
 
 <img src="https://wiki.3deathsaves.com/calendaria/calendar-month.png" alt="Calendar - Month View" width="750">
 
-**Smart Notes:** Schedule notes with a condition engine: 41 fields, 11 operators, boolean logic (AND/OR/NAND/XOR/COUNT), and nesting up to 5 levels deep. "Every full moon", "2nd Tuesday in winter", "3 days after Festival X" all work. Notes support three visibility levels (Visible/Hidden/Secret), three display styles (icon/pip/banner), and multi-day durations that render as continuous bars in BigCal. Note presets define defaults and force overrides. Get reminded via chat, popup, or notification.
+**Smart Notes:** Schedule notes with a condition engine: 44 fields, 11 operators, boolean logic (AND/OR/NAND/XOR/COUNT), and nesting up to 5 levels deep. "Every full moon", "2nd Tuesday in winter", "3 days after Festival X" all work. Notes support three visibility levels (Visible/Hidden/Secret), three display styles (icon/pip/banner), and multi-day durations that render as continuous bars in BigCal. Note presets define defaults and force overrides. Get reminded via chat, popup, or notification.
 
 <img src="https://wiki.3deathsaves.com/calendaria/condition-builder.png" alt="Condition Builder" width="750">
 
@@ -46,7 +46,7 @@ A walkthrough of most major features, graciously created by the BaileyWiki team.
 
 **Fog of War:** Players only see dates the GM has revealed. BigCal shows a striped overlay on fogged dates with interactions disabled. MiniCal dims fogged cells. Notes, weather, moons, and festivals are hidden on unrevealed days. Features include a Campaign Start Date lower bound, auto-reveal on day change with configurable radius, and a "Reveal Today to Here" context menu action.
 
-**Text Enrichers:** 51 inline enrichers across 8 categories (Date & Time, Time Math, Calendar, Sun & Daylight, Moon, Weather, Notes, Composite). Embed live calendar data in journal entries, chat, and item descriptions: `[[weather]]`, `[[moon]]`, `[[countdown 1492-6-15]]`, `[[sunrise]]`, `[[season]]`. Enrichers update live when calendar data changes and support cross-calendar targeting.
+**Text Enrichers:** 60 inline enrichers across 10 categories (Date & Time, Time Math, Calendar, Sun & Daylight, Moon, Eclipse, Weather, Notes, Composite, Actions). Embed live calendar data in journal entries, chat, and item descriptions: `[[cal.weather]]`, `[[cal.moon]]`, `[[cal.countdown 15 6 1492]]`, `[[cal.sunrise]]`, `[[cal.season]]`. Enrichers update live when calendar data changes and support cross-calendar targeting.
 
 ---
 
@@ -68,7 +68,7 @@ Forgotten Realms, Greyhawk, Eberron, Exandria, Golarion, Warhammer, Starfinder, 
 
 ## Make It Yours
 
-15 theme presets, custom color editor, and a searchable settings panel. Export your setup to share between worlds.
+Theme presets and a custom color editor from 3DS:ATLAS, plus a searchable settings panel. Export your setup to share between worlds.
 
 ---
 
