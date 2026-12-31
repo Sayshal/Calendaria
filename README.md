@@ -8,7 +8,7 @@ Your campaign's time deserves more than a number in the corner.
 ![GitHub Downloads (specific asset, all releases)](<https://img.shields.io/github/downloads/Sayshal/calendaria/module.zip?style=for-the-badge&logo=foundryvirtualtabletop&logoColor=white&logoSize=auto&label=Downloads%20(Total)&color=ff144f>)
 
 ![Foundry Version](https://img.shields.io/endpoint?url=https%3A%2F%2Ffoundryshields.com%2Fversion%3Fstyle%3Dfor-the-badge%26url%3Dhttps%3A%2F%2Fgithub.com%2FSayshal%2Fcalendaria%2Freleases%2Flatest%2Fdownload%2Fmodule.json)
-[![Discord](https://dcbadge.limes.pink/api/server/PzzUwU9gdz)](https://discord.gg/PzzUwU9gdz)
+[![Discord](https://dcbadge.limes.pink/api/server/PzzUwU9gdz)](https://3deathsaves.com/discord)
 
 **[Read the Wiki](https://wiki.3deathsaves.com/calendaria/)** for guides, API docs, and tips.
 
@@ -92,4 +92,4 @@ Find **Calendaria** in Foundry's Module Browser, or paste this manifest URL:
 https://github.com/Sayshal/calendaria/releases/latest/download/module.json
 ```
 
-Questions? Ideas? Join us on [Discord](https://discord.gg/PzzUwU9gdz) or check the [Wiki](https://wiki.3deathsaves.com/calendaria/).
+Questions? Ideas? Join us on [Discord](https://3deathsaves.com/discord) or check the [Wiki](https://wiki.3deathsaves.com/calendaria/).
