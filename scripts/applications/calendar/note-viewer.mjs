@@ -1,7 +1,7 @@
 import { CalendarManager } from '../../calendar/_module.mjs';
 import { DISPLAY_STYLES, HOOKS, MODULE, NOTE_VISIBILITY, SETTINGS, TEMPLATES } from '../../constants.mjs';
 import { NoteManager, compareDates, filterNotes, formatNoteDate, getAllPresets, getAvailableAuthors, getCurrentDate } from '../../notes/_module.mjs';
-import { buildDetachMenuItems, canAddNotes, canDeleteNote } from '../../utils/_module.mjs';
+import { buildDetachMenuItems, canAddNotes, canDeleteNote, escapeText } from '../../utils/_module.mjs';
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 const ContextMenu = foundry.applications.ux.ContextMenu.implementation;
@@ -671,7 +671,7 @@ export class NoteViewer extends HandlebarsApplicationMixin(ApplicationV2) {
               const confirmed = await foundry.applications.api.DialogV2.confirm({
                 classes: ['calendaria'],
                 window: { title: 'CALENDARIA.Common.DeleteNote' },
-                content: `<p>${stub?.name || 'this note'}</p>`,
+                content: `<p>${escapeText(stub?.name || 'this note')}</p>`,
                 yes: { default: false },
                 rejectClose: false
               });

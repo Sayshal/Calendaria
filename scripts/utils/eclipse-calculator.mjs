@@ -182,12 +182,8 @@ export function getEclipsesInRange(moon, startDate, endDate, options = {}) {
       continue;
     }
     const result = getEclipseAtDate(moon, currentDate, calendar);
-    if (result.type) {
-      eclipses.push({ date: { ...currentDate }, type: result.type, proximity: result.proximity });
-      for (let s = 0; s < 2; s++) currentDate = addOneDay(currentDate, calendar);
-    } else {
-      currentDate = addOneDay(currentDate, calendar);
-    }
+    if (result.type) eclipses.push({ date: { ...currentDate }, type: result.type, proximity: result.proximity });
+    currentDate = addOneDay(currentDate, calendar);
   }
   return eclipses;
 }

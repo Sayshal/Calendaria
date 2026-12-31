@@ -6,6 +6,7 @@ import { PRESET_FORMATTERS, formatCustom, resolveFormatString } from '../formatt
 import { isMoonVisible } from '../formatting/moon-utils.mjs';
 import { canAddNotes, canViewWeatherForecast } from '../permissions.mjs';
 import { CalendariaSocket } from '../socket.mjs';
+import { escapeText } from '../ui/calendar-view-utils.mjs';
 
 /** Time unit aliases mapping to component fields. */
 const TIME_UNIT_MAP = {
@@ -136,7 +137,7 @@ export function cmdDate(formatStr) {
   const calendar = CalendarManager.getActiveCalendar();
   if (!calendar) return null;
   const formatted = formatDate(null, formatStr || 'dateLong');
-  return { content: formatted };
+  return { content: escapeText(formatted) };
 }
 
 /**
@@ -148,7 +149,7 @@ export function cmdTime(formatStr) {
   const calendar = CalendarManager.getActiveCalendar();
   if (!calendar) return null;
   const formatted = formatDate(null, formatStr || 'time24');
-  return { content: formatted };
+  return { content: escapeText(formatted) };
 }
 
 /**
@@ -160,7 +161,7 @@ export function cmdDateTime(formatStr) {
   const calendar = CalendarManager.getActiveCalendar();
   if (!calendar) return null;
   const formatted = formatDate(null, formatStr || 'datetime24');
-  return { content: formatted };
+  return { content: escapeText(formatted) };
 }
 
 /**
@@ -186,7 +187,7 @@ export async function cmdNote(args) {
     allDay: false,
     visibility: 'visible'
   };
-  const page = await NoteManager.createNote({ name: title, content: description, noteData, openSheet: 'edit' });
+  const page = await NoteManager.createNote({ name: title, content: escapeText(description), noteData, openSheet: 'edit' });
   if (page) ATLAS.log(3, `Created note via chat: ${title}`);
   return { content: '' };
 }
@@ -275,7 +276,7 @@ export function cmdToday() {
   if (!notes?.length) return { content: _loc('CALENDARIA.ChatCommand.NoNotesToday') };
   const lines = notes.map((n) => {
     const time = n.flagData.allDay ? '' : ` (${String(n.flagData.startDate.hour).padStart(2, '0')}:${String(n.flagData.startDate.minute).padStart(2, '0')})`;
-    return `• ${n.name}${time}`;
+    return `• ${escapeText(n.name)}${time}`;
   });
   return { content: `<strong>${_loc('CALENDARIA.ChatCommand.TodayHeader')}</strong><br>${lines.join('<br>')}` };
 }
@@ -295,7 +296,7 @@ export function cmdSunrise(formatStr) {
   const m = Math.round((sunrise - h) * 60);
   const components = { ...dt, hour: h, minute: m, second: 0 };
   const formatted = formatDate(components, formatStr || 'time24');
-  return { content: `<i class="fas fa-sun"></i> ${_loc('CALENDARIA.Common.Sunrise')}: ${formatted}` };
+  return { content: `<i class="fas fa-sun"></i> ${_loc('CALENDARIA.Common.Sunrise')}: ${escapeText(formatted)}` };
 }
 
 /**
@@ -313,7 +314,7 @@ export function cmdSunset(formatStr) {
   const m = Math.round((sunset - h) * 60);
   const components = { ...dt, hour: h, minute: m, second: 0 };
   const formatted = formatDate(components, formatStr || 'time24');
-  return { content: `<i class="fas fa-moon"></i> ${_loc('CALENDARIA.Common.Sunset')}: ${formatted}` };
+  return { content: `<i class="fas fa-moon"></i> ${_loc('CALENDARIA.Common.Sunset')}: ${escapeText(formatted)}` };
 }
 
 /**

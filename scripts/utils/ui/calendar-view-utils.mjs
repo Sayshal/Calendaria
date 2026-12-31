@@ -636,6 +636,32 @@ export function escapeText(str) {
 }
 
 /**
+ * Convert HTML to plain text on a single line.
+ * @param {string} html - HTML string
+ * @returns {string} Plain text
+ */
+export function plainText(html) {
+  const template = document.createElement('template');
+  template.innerHTML = html.replace(/<br\b[^>]*>|<\/p>/gi, '$& ');
+  return template.content.textContent.replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Ask the user to confirm deleting a note.
+ * @param {string} name - Note name
+ * @returns {Promise<boolean|null>} True when confirmed
+ */
+export function confirmDeleteNote(name) {
+  return foundry.applications.api.DialogV2.confirm({
+    classes: ['calendaria'],
+    window: { title: 'CALENDARIA.Common.DeleteNote' },
+    content: `<p>${_loc('CALENDARIA.ContextMenu.DeleteConfirm', { name: escapeText(name) })}</p>`,
+    rejectClose: false,
+    modal: true
+  });
+}
+
+/**
  * Encode HTML for safe use in data-tooltip-html attribute.
  * @param {string} html - HTML string to encode
  * @returns {string} HTML-encoded string (< becomes &lt; etc.)
@@ -883,7 +909,7 @@ export function setupDayContextMenu(container, selector, calendar, options = {})
           const nameSpan = li.querySelector('span:not(.note-row)');
           if (!nameSpan) return;
           nameSpan.classList.add('note-row');
-          nameSpan.innerHTML = `<span class="note-name">${note.name}</span>`;
+          nameSpan.innerHTML = `<span class="note-name">${escapeText(note.name)}</span>`;
           if (isOwner) {
             const actions = document.createElement('span');
             actions.className = 'note-actions';
@@ -897,13 +923,7 @@ export function setupDayContextMenu(container, selector, calendar, options = {})
                 ui.context?.close();
               } else if (action === 'delete') {
                 ui.context?.close();
-                const confirmed = await foundry.applications.api.DialogV2.confirm({
-                  classes: ['calendaria'],
-                  window: { title: 'CALENDARIA.Common.DeleteNote' },
-                  content: `<p>${_loc('CALENDARIA.ContextMenu.DeleteConfirm', { name: note.name })}</p>`,
-                  rejectClose: false,
-                  modal: true
-                });
+                const confirmed = await confirmDeleteNote(note.name);
                 if (confirmed) {
                   const journal = note.parent;
                   if (journal.pages.size === 1) await journal.delete();

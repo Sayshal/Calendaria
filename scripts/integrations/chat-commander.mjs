@@ -1,6 +1,6 @@
 import { CalendarManager } from '../calendar/_module.mjs';
 import { MODULE } from '../constants.mjs';
-import { canAddNotes, canChangeActiveCalendar, canChangeDateTime } from '../utils/_module.mjs';
+import { canAddNotes, canChangeActiveCalendar, canChangeDateTime, plainText } from '../utils/_module.mjs';
 import {
   cmdAdvance,
   cmdCalendar,
@@ -298,7 +298,8 @@ function registerCommands() {
       }
     }
   ];
-  for (const cmd of commands) game.chatCommands.register({ ...cmd, module: MODULE.ID });
+  // Chat Commander passes the parameters as chat HTML.
+  for (const cmd of commands) game.chatCommands.register({ ...cmd, module: MODULE.ID, callback: (chat, parameters) => cmd.callback(chat, plainText(parameters ?? '')) });
   ATLAS.log(3, `Registered ${commands.length} Chat Commander commands`);
 }
 

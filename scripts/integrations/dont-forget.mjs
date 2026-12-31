@@ -1,4 +1,5 @@
 import { HOOKS } from '../constants.mjs';
+import { plainText } from '../utils/_module.mjs';
 
 /**
  * Check if the Don't Forget module is installed and active.
@@ -30,7 +31,7 @@ function findMirrored(noteId) {
 export async function mirrorReminder(note, message, targets) {
   if (!isDontForgetActive() || !note.flagData.persistToDo) return;
   const existing = findMirrored(note.id);
-  const label = message.replace(/[<>]/g, '');
+  const label = plainText(message);
   for (const userId of targets) {
     if (existing.some((r) => r.userId === userId && !r.isDone)) continue;
     await DONTFORGET.api.createReminder(userId, { label, source: SOURCE, ref: note.id });

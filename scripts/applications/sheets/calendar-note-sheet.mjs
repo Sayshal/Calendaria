@@ -21,7 +21,7 @@ import {
   wrapInRootGroup
 } from '../../notes/_module.mjs';
 import { daysBetween } from '../../notes/date-utils.mjs';
-import { bindDatePickerDays, canDeleteNote, formatForLocation, getAvailableMacros, getDatePickerDayCount } from '../../utils/_module.mjs';
+import { bindDatePickerDays, canDeleteNote, confirmDeleteNote, formatForLocation, getAvailableMacros, getDatePickerDayCount } from '../../utils/_module.mjs';
 import { CalendarEditor, ConditionBuilderDialog } from '../_module.mjs';
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
@@ -1069,13 +1069,7 @@ export class CalendarNoteSheet extends HandlebarsApplicationMixin(foundry.applic
    */
   static async _onDeleteNote(_event, _target) {
     if (!canDeleteNote(this.document)) return;
-    const confirmed = await foundry.applications.api.DialogV2.confirm({
-      classes: ['calendaria'],
-      window: { title: 'CALENDARIA.Common.DeleteNote' },
-      content: `<p>${_loc('CALENDARIA.ContextMenu.DeleteConfirm', { name: this.document.name })}</p>`,
-      rejectClose: false,
-      modal: true
-    });
+    const confirmed = await confirmDeleteNote(this.document.name);
     if (confirmed) {
       const journal = this.document.parent;
       await this.close();

@@ -97,14 +97,14 @@ export function calculateAdjustedDarkness(baseDarkness, scene) {
 /**
  * Calculate moon illumination factor for the current night.
  * @param {number} baseDarkness - Current darkness level (0-1)
- * @returns {{ illumination: number, hue: number|null, intensity: number|null, luminosity: number|null }} Moon illumination data
+ * @returns {{ illumination: number, hue: number|null, intensity: number|null, luminosity: number|null, bloodMoon: boolean }} Moon illumination data
  */
 export function calculateMoonIllumination(baseDarkness) {
-  if (baseDarkness < 0.5) return { illumination: 0, hue: null, intensity: null, luminosity: null };
   const calendar = game.time.calendar;
-  if (!calendar?.moonsArray?.length) return { illumination: 0, hue: null, intensity: null, luminosity: null };
+  if (baseDarkness < 0.5 || !calendar?.moonsArray?.length) return { illumination: 0, hue: null, intensity: null, luminosity: null, bloodMoon: false };
   let totalIllumination = 0;
   const coloredMoons = [];
+  let bloodMoon = false;
   for (const moon of calendar.moonsArray) {
     const position = getMoonPhasePosition(moon, game.time.components, calendar);
     const litFraction = (1 - Math.cos(position * 2 * Math.PI)) / 2;
@@ -112,8 +112,10 @@ export function calculateMoonIllumination(baseDarkness) {
     const illumination = litFraction * (isLunarEclipse(type) ? LUNAR_ECLIPSE_DIMMING[type] : 1);
     const moonMax = moon.moonBrightnessMax ?? 0.15;
     totalIllumination += illumination * moonMax;
-    if (type === ECLIPSE_TYPES.TOTAL_LUNAR && litFraction > 0.3) coloredMoons.push({ hsl: BLOOD_MOON_HSL, illumination: litFraction });
-    else if (illumination > 0.3 && moon.color) {
+    if (type === ECLIPSE_TYPES.TOTAL_LUNAR && litFraction > 0.3) {
+      bloodMoon = true;
+      coloredMoons.push({ hsl: BLOOD_MOON_HSL, illumination: litFraction });
+    } else if (illumination > 0.3 && moon.color) {
       const rgb = foundry.utils.Color.from(moon.color);
       const hsl = rgb.hsl;
       if (hsl[1] > 0.1) coloredMoons.push({ hsl, illumination });
@@ -135,10 +137,11 @@ export function calculateMoonIllumination(baseDarkness) {
       totalWeight += illumination;
     }
     hue = Math.round(((Math.atan2(weightedHueY, weightedHueX) * 180) / Math.PI + 360) % 360);
-    intensity = Math.min(0.5, (weightedSat / totalWeight) * 0.55);
+    const saturation = weightedSat / totalWeight;
+    intensity = bloodMoon ? saturation : Math.min(0.5, saturation * 0.55);
   }
   const luminosity = Math.min(0.25, totalIllumination * 0.5);
-  return { illumination: Math.min(0.3, totalIllumination), hue, intensity, luminosity };
+  return { illumination: Math.min(0.3, totalIllumination), hue, intensity, luminosity, bloodMoon };
 }
 
 /**
@@ -263,10 +266,11 @@ function calculateEnvironmentLighting(scene) {
     dark = { hue: timeColor.hue, intensity: scaledIntensity, saturation: null, luminosity: timeColor.luminosity, shadows: null };
   }
   const moonSync = resolveSceneSync(scene, SCENE_FLAGS.DARKNESS_MOON_SYNC, SETTINGS.DARKNESS_MOON_SYNC);
+  let moonResult = null;
   if (moonSync) {
     const baseDarkness = getCurrentDarkness();
     if (baseDarkness > 0.5) {
-      const moonResult = calculateMoonIllumination(baseDarkness);
+      moonResult = calculateMoonIllumination(baseDarkness);
       if (moonResult.hue != null) {
         dark.hue = moonResult.hue;
         dark.intensity = moonResult.intensity;
@@ -288,6 +292,12 @@ function calculateEnvironmentLighting(scene) {
   applyOverrides(dark, activeZone?.environmentDark);
   applyOverrides(base, currentWeather?.environmentBase, weatherHueBlend);
   applyOverrides(dark, currentWeather?.environmentDark ?? currentWeather?.environmentBase, weatherHueBlend);
+  // Core mixes both hues by darkness, so totality sets both or the evening turns purple.
+  if (moonResult?.bloodMoon) {
+    base.hue = moonResult.hue;
+    dark.hue = moonResult.hue;
+    dark.intensity = moonResult.intensity;
+  }
   let cycle = null;
   if (activeZone?.environmentCycle != null) cycle = activeZone.environmentCycle;
   if (currentWeather?.environmentCycle != null) cycle = currentWeather.environmentCycle;

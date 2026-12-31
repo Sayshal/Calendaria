@@ -2,7 +2,7 @@ import { CalendarManager, CalendarRegistry } from '../calendar/_module.mjs';
 import { HOOKS, MODULE, SOCKET_TYPES } from '../constants.mjs';
 import { mirrorReminder } from '../integrations/dont-forget.mjs';
 import { NoteManager, getCurrentDate, isRecurringMatch } from '../notes/_module.mjs';
-import { CalendariaSocket } from '../utils/_module.mjs';
+import { CalendariaSocket, escapeText } from '../utils/_module.mjs';
 
 /**
  * Reminder Scheduler class that monitors time and triggers pre-event reminders.
@@ -328,16 +328,16 @@ export default class ReminderScheduler {
   /**
    * Format the reminder message.
    * @param {object} note - The note stub
-   * @returns {string} - Formatted message
+   * @returns {string} - Formatted message HTML
    * @private
    */
   static #formatReminderMessage(note) {
     const value = note.flagData.reminderOffset;
-    if (value === 0) return _loc('CALENDARIA.Reminder.StartsNow', { name: note.name });
+    if (value === 0) return _loc('CALENDARIA.Reminder.StartsNow', { name: escapeText(note.name) });
     const unit = note.flagData.reminderUnit || 'hour';
     const base = { hour: 'Hour', day: 'Day', week: 'Week', month: 'Month', year: 'Year' }[unit] ?? 'Hour';
     const timeStr = _loc(`CALENDARIA.Reminder.Unit.${base}${value === 1 ? '' : 'Plural'}`, { count: value });
-    return _loc('CALENDARIA.Reminder.StartsIn', { name: note.name, time: timeStr });
+    return _loc('CALENDARIA.Reminder.StartsIn', { name: escapeText(note.name), time: timeStr });
   }
 
   /**

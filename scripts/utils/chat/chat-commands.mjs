@@ -1,4 +1,5 @@
 import { canChangeActiveCalendar, canChangeDateTime } from '../permissions.mjs';
+import { plainText } from '../ui/calendar-view-utils.mjs';
 import {
   cmdAdvance,
   cmdCalendar,
@@ -58,10 +59,7 @@ const COMMAND_PATTERNS = {
  * @returns {boolean|void} False to cancel default processing, undefined otherwise
  */
 export function onChatMessage(_chatLog, message, _chatData) {
-  const trimmed = message
-    .replace(/^\s*<p(?:\s[^>]*)?>/i, '')
-    .replace(/<\/p>\s*$/i, '')
-    .trim();
+  const trimmed = plainText(message);
   if (!trimmed.startsWith('/')) return;
   for (const [cmd, pattern] of Object.entries(COMMAND_PATTERNS)) {
     const match = trimmed.match(pattern);

@@ -27,6 +27,7 @@ import {
   canViewBigCal,
   canViewMoons,
   canViewNotes,
+  confirmDeleteNote,
   enrichSeasonData,
   formatForLocation,
   generateDayTooltip,
@@ -1836,13 +1837,7 @@ export class BigCal extends HandlebarsApplicationMixin(ApplicationV2) {
     const journal = game.journal.find((j) => j.pages.get(pageId));
     const page = journal?.pages.get(pageId);
     if (page) {
-      const confirmed = await foundry.applications.api.DialogV2.confirm({
-        classes: ['calendaria'],
-        window: { title: 'CALENDARIA.Common.DeleteNote' },
-        content: `<p>${_loc('CALENDARIA.ContextMenu.DeleteConfirm', { name: page.name })}</p>`,
-        rejectClose: false,
-        modal: true
-      });
+      const confirmed = await confirmDeleteNote(page.name);
       if (confirmed) {
         if (journal.pages.size === 1) await journal.delete();
         else await page.delete();

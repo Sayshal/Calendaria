@@ -1,7 +1,7 @@
 import { CalendarManager } from '../../calendar/_module.mjs';
 import { HOOKS, MODULE, SETTINGS } from '../../constants.mjs';
 import { getTimeIncrements } from '../../time/_module.mjs';
-import { CalendariaSocket, formatForLocation, getSkyColorsRgb } from '../../utils/_module.mjs';
+import { CalendariaSocket, escapeText, formatForLocation, getSkyColorsRgb } from '../../utils/_module.mjs';
 import CinematicKeyframeBuilder from './cinematic-keyframe-builder.mjs';
 
 /** @type {number} */
@@ -644,7 +644,7 @@ export default class CinematicOverlay {
       card.classList.add('cinematic-event-card');
       if (event.isFestival) card.classList.add('cinematic-event--festival');
       if (event.color) card.style.setProperty('--event-color', event.color);
-      card.innerHTML = `<i class="${event.icon}"></i><span class="cinematic-event-name">${event.name}</span>`;
+      card.innerHTML = `<i class="${event.icon}"></i><span class="cinematic-event-name">${escapeText(event.name)}</span>`;
       stage.appendChild(card);
       this.#activeEventCards.push(card);
     }

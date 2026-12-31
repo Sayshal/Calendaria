@@ -154,20 +154,20 @@ export function dateToDayNumber(date, calendar) {
 }
 
 /**
- * Add one day to a date.
- * @param {object} date - Date to increment { year, month, dayOfMonth }
+ * Add one day to a date, counting leap days and skipping months without days that year.
+ * @param {object} date - Date to increment { year, month, dayOfMonth } with an internal year
  * @param {object} calendar - Calendar instance
  * @returns {object} New date { year, month, dayOfMonth }
  */
 export function addOneDay(date, calendar) {
-  const months = calendar.monthsArray ?? [];
+  const monthCount = calendar.monthsArray?.length || 1;
+  const getLength = (month, year) => (calendar.isMonthless ? calendar.getDaysInYear(year) : calendar.getDaysInMonth(month, year));
   let { year, month } = date;
   let dayOfMonth = (date.dayOfMonth ?? 0) + 1;
-  const daysInMonth = months[month]?.days ?? 30;
-  if (dayOfMonth >= daysInMonth) {
+  for (let i = 0; i <= monthCount && dayOfMonth >= getLength(month, year); i++) {
     dayOfMonth = 0;
     month++;
-    if (month >= months.length) {
+    if (month >= monthCount) {
       month = 0;
       year++;
     }
