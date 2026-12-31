@@ -1,6 +1,12 @@
 ## Bug Fixes
 
-- Fixed a hitch every 15 seconds in long chat logs caused by Calendaria chat timestamps
-- Fixed Calendaria failing to start, with no windows opening, when the active calendar has no week data
-- Fixed relative chat times freezing when the chat timestamp format comes out blank, and old dates and tooltips staying after a timestamp mode change
-- Fixed world dates in chat taking up to 15 seconds to appear after loading and on messages sent at world time 0
+- A total lunar eclipse now tints the map blood red instead of a dark brown when Sync Scene Darkness with Time, Sync Scene Ambience with Weather and Moon Illumination are on
+- Chat commands now read characters such as < and & as typed instead of as HTML codes, so `/note A < B` creates a note titled "A < B"
+- Line breaks in a chat command are now read as spaces instead of staying in the text as HTML code
+- Next eclipse, next full moon and convergence searches no longer skip leap days, in both the API and the text enrichers
+- Next eclipse, next full moon and convergence searches now use the real year length on calendars without months instead of treating each year as 30 days
+- Note titles containing HTML tags or codes now show as written in the `/today` reply, day context menu, delete dialogs, reminders and cinematic event cards
+- Reminders copied to Don't Forget no longer have leftover tag names around the note title
+- The `getEclipsesInRange()` API method now returns every day of a multi-day eclipse instead of every second day
+- The red eclipse tint is no longer replaced by the hue of the current weather or climate zone
+- The red eclipse tint no longer mixes with the blue night tint into purple before full darkness
